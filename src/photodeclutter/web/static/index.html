@@ -1071,7 +1071,7 @@
     </section>
 
     <section id="view-prefs" class="hidden">
-      <div id="scan-form-card" class="settings-card">
+      <div class="settings-card">
         <div class="settings-head">Settings</div>
 
         <div class="setting-row">
@@ -1173,12 +1173,8 @@
             <button type="button" class="btn btn-sm" style="color:var(--red);" onclick="quitKeeper()">Quit Keeper</button>
           </div>
         </div>
-        <div style="padding:8px 16px; border-top:1px solid var(--border); font-size:11px; color:var(--muted); display:flex; justify-content:space-between;">
-          <span>Keeper</span>
-          <span id="app-version" style="font-variant-numeric:tabular-nums;">v—</span>
-        </div>
       </div>
-      <div id="scan-form-card" class="settings-card">
+      <div class="settings-card">
         <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
           <div>
             <div>Taste</div>
@@ -1191,6 +1187,11 @@
         </div>
         <div style="padding:10px 16px; border-bottom:1px solid var(--border); font-size:12px; color:var(--muted);" id="prefs-summary">Loading learned preferences…</div>
         <div id="prefs-content" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:12px; padding:14px 16px;"></div>
+      </div>
+
+      <div style="max-width:960px; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 2px 14px; font-size:11px; color:var(--muted);">
+        <span>Keeper · <span id="app-version" style="font-variant-numeric:tabular-nums;">v—</span></span>
+        <button type="button" class="btn btn-sm" onclick="openAbout()">About Keeper</button>
       </div>
     </section>
   </main>
@@ -1220,6 +1221,62 @@
     </div>
     <div class="lightbox-stage">
       <img id="lb-img" src="" alt="" />
+    </div>
+  </div>
+
+  <!-- About Keeper Modal -->
+  <div id="about-modal" class="hidden" onclick="if(event.target === this) closeAbout();"
+       style="position:fixed; inset:0; z-index:55; background:rgba(0,0,0,0.62); display:flex; align-items:center; justify-content:center; padding:20px;">
+    <div style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--radius); max-width:640px; width:100%; max-height:86vh; overflow-y:auto;">
+      <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>About Keeper</span>
+        <button type="button" class="btn btn-sm" onclick="closeAbout()">Close</button>
+      </div>
+      <div style="padding:18px 20px; font-size:13px; line-height:1.58; display:flex; flex-direction:column; gap:16px;">
+        <div>
+          <strong style="display:block; margin-bottom:4px;">Your photos never leave your Mac</strong>
+          <div style="color:var(--muted);">
+            Keeper runs <strong>100% locally on your computer</strong>. It does not upload your photos anywhere, does not call cloud services (like ChatGPT, Claude, or Gemini), has no accounts, no ads, and no tracking.
+          </div>
+        </div>
+
+        <div>
+          <strong style="display:block; margin-bottom:4px;">What tools look at your photos?</strong>
+          <div style="color:var(--muted); display:flex; flex-direction:column; gap:8px;">
+            <div>
+              • <strong>Grouping similar photos — <a href="https://github.com/facebookresearch/dinov2" target="_blank" rel="noopener" style="color:var(--accent);">DINOv2</a> (by Meta AI):</strong>
+              A free, open-source visual model downloaded once to your Mac (~88 MB). It compares photos taken close together in time to find look-alikes and near-duplicates.
+            </div>
+            <div>
+              • <strong>Focus, faces, smiles, laughter &amp; clutter — <a href="https://developer.apple.com/documentation/vision" target="_blank" rel="noopener" style="color:var(--accent);">Apple Vision</a> (built into macOS):</strong>
+              Already built into your Mac and runs directly on your Mac's chip with no extra downloads. It helps spot blurry shots, closed eyes, smiles, laughter, framing, screenshots, and receipts.
+            </div>
+            <div>
+              • <strong>Reading &amp; safely deleting — <a href="https://developer.apple.com/documentation/photokit" target="_blank" rel="noopener" style="color:var(--accent);">Apple PhotoKit</a>:</strong>
+              Keeper never modifies files inside your Photos library directly. When you confirm deletions in <em>Final Verification</em>, Apple's own system moves them to <strong>Recently Deleted</strong>, where you have 30 days to undo.
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <strong style="display:block; margin-bottom:4px;">How Keeper learns your taste (and what it saves)</strong>
+          <div style="color:var(--muted);">
+            Every time you pick a keeper over another shot, Keeper saves only a tiny list of <strong>numbers</strong> comparing them (for example: was the winner sharper, more smiling, or placed off-center?). It <strong>never stores copies of your photos or faces</strong>. Over time, it adjusts its suggestions to match your style while staying calm around accidental clicks or misreads.
+          </div>
+        </div>
+
+        <div>
+          <strong style="display:block; margin-bottom:4px;">Where is data stored?</strong>
+          <div style="color:var(--muted);">
+            Everything stays in a small private folder on your Mac (<code>~/Library/Application Support/Keeper/</code> for the app bundle, or <code>data/</code> when run from source). It holds your scan progress, learned number weights, and all-time count of keepers, deleted photos, and space saved.
+          </div>
+        </div>
+
+        <div style="padding-top:10px; border-top:1px solid var(--border); font-size:11px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <span>Keeper · <span id="about-version">v—</span></span>
+          <a href="https://github.com/theLiamFC/Keeper" target="_blank" rel="noopener" style="color:var(--accent);">Source on GitHub</a>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2153,6 +2210,17 @@
       await loadPreferences();
     }
 
+    function openAbout() {
+      const ver = document.getElementById("app-version")?.textContent || "v—";
+      const av = document.getElementById("about-version");
+      if (av) av.textContent = ver;
+      document.getElementById("about-modal").classList.remove("hidden");
+    }
+
+    function closeAbout() {
+      document.getElementById("about-modal").classList.add("hidden");
+    }
+
     async function quitKeeper() {
       if (!confirm("Stop Keeper's background server?")) return;
       try {
@@ -2488,6 +2556,11 @@
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       if (tag === "input" || tag === "textarea" || tag === "select") return;
 
+      const aboutOpen = !document.getElementById("about-modal").classList.contains("hidden");
+      if (aboutOpen) {
+        if (e.key === "Escape") { e.preventDefault(); closeAbout(); }
+        return;
+      }
       const lbOpen = !document.getElementById("lightbox").classList.contains("hidden");
       if (lbOpen) {
         if (e.key === "Escape" || e.key === " ") { e.preventDefault(); closeLightbox(); }
