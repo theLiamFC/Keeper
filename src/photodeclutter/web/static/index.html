@@ -659,6 +659,128 @@
     .setting-input:focus {
       border-color: var(--accent);
     }
+    /* Custom themed date picker */
+    .date-picker-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .date-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 138px;
+      padding: 6px 9px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .date-trigger:hover, .date-trigger.open {
+      border-color: var(--accent);
+    }
+    .date-trigger.empty {
+      color: var(--muted);
+    }
+    .cal-popover {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 45;
+      width: 248px;
+      padding: 10px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+    .cal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .cal-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .cal-nav {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .cal-nav:hover {
+      background: var(--surface-hover);
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 2px;
+    }
+    .cal-dow {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 3px 0;
+      text-transform: uppercase;
+    }
+    .cal-day {
+      height: 28px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--text);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .cal-day:hover {
+      background: var(--surface-hover);
+    }
+    .cal-day.outside {
+      color: var(--muted);
+      opacity: 0.45;
+    }
+    .cal-day.in-range {
+      background: rgba(63, 153, 96, 0.16);
+    }
+    .cal-day.today {
+      border-color: var(--border);
+      font-weight: 700;
+    }
+    .cal-day.selected {
+      background: var(--green);
+      border-color: var(--green);
+      color: #ffffff;
+      font-weight: 700;
+      opacity: 1;
+    }
+    .cal-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid var(--border);
+    }
     .setting-toggle {
       position: relative;
       display: inline-block;
@@ -908,7 +1030,40 @@
               <option value="">All Photos</option>
               <option value="Imports">Imports (Camera / External)</option>
             </select>
-            <button class="btn btn-sm" type="button" onclick="loadAlbums()" title="Refresh album list">↻</button>
+            <button class="btn btn-sm" type="button" onclick="loadAlbums(true)" title="Refresh album list">↻</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Date range</div>
+            <div class="setting-desc">Optional start and end dates (inclusive) to scan a specific trip or event.</div>
+          </div>
+          <div class="setting-control" style="gap:6px;">
+            <input id="sc-start-date" type="hidden" value="" />
+            <input id="sc-end-date" type="hidden" value="" />
+            <div class="date-picker-wrap">
+              <button id="sc-start-btn" type="button" class="date-trigger empty" onclick="toggleCalendar('start', event)">
+                <span id="sc-start-label">Start date</span>
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.65" aria-hidden="true">
+                  <rect x="2" y="3" width="12" height="11" rx="1"/>
+                  <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>
+                </svg>
+              </button>
+              <div id="cal-popover-start" class="cal-popover hidden" onclick="event.stopPropagation()"></div>
+            </div>
+            <span style="font-size:11px; color:var(--muted);">to</span>
+            <div class="date-picker-wrap">
+              <button id="sc-end-btn" type="button" class="date-trigger empty" onclick="toggleCalendar('end', event)">
+                <span id="sc-end-label">End date</span>
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.65" aria-hidden="true">
+                  <rect x="2" y="3" width="12" height="11" rx="1"/>
+                  <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>
+                </svg>
+              </button>
+              <div id="cal-popover-end" class="cal-popover hidden" onclick="event.stopPropagation()"></div>
+            </div>
+            <button id="sc-dates-clear" class="btn btn-sm hidden" type="button" onclick="clearDateRange()" title="Clear dates">Clear</button>
           </div>
         </div>
 
@@ -2312,26 +2467,184 @@
       await loadPreferences();
     }
 
+    const _calState = { open: null, year: 2026, month: 0 };
+
+    function _fmtISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function _parseISO(str) {
+      if (!str) return null;
+      const [y, m, d] = str.split("-").map(Number);
+      if (!y || !m || !d) return null;
+      return new Date(y, m - 1, d);
+    }
+
+    function _fmtShortDate(str) {
+      const dt = _parseISO(str);
+      if (!dt) return "";
+      return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function _syncDateButtons() {
+      const sVal = document.getElementById("sc-start-date")?.value || "";
+      const eVal = document.getElementById("sc-end-date")?.value || "";
+      const sLbl = document.getElementById("sc-start-label");
+      const eLbl = document.getElementById("sc-end-label");
+      const sBtn = document.getElementById("sc-start-btn");
+      const eBtn = document.getElementById("sc-end-btn");
+      if (sLbl) sLbl.textContent = sVal ? _fmtShortDate(sVal) : "Start date";
+      if (eLbl) eLbl.textContent = eVal ? _fmtShortDate(eVal) : "End date";
+      if (sBtn) sBtn.classList.toggle("empty", !sVal);
+      if (eBtn) eBtn.classList.toggle("empty", !eVal);
+    }
+
+    function closeCalendars() {
+      _calState.open = null;
+      ["start", "end"].forEach((k) => {
+        document.getElementById(`cal-popover-${k}`)?.classList.add("hidden");
+        document.getElementById(`sc-${k}-btn`)?.classList.remove("open");
+      });
+    }
+
+    function toggleCalendar(which, evt) {
+      if (evt) evt.stopPropagation();
+      if (_calState.open === which) {
+        closeCalendars();
+        return;
+      }
+      closeCalendars();
+      _calState.open = which;
+      const curVal = document.getElementById(`sc-${which}-date`)?.value || "";
+      const otherVal = document.getElementById(`sc-${which === "start" ? "end" : "start"}-date`)?.value || "";
+      const seed = _parseISO(curVal) || _parseISO(otherVal) || new Date();
+      _calState.year = seed.getFullYear();
+      _calState.month = seed.getMonth();
+      document.getElementById(`sc-${which}-btn`)?.classList.add("open");
+      document.getElementById(`cal-popover-${which}`)?.classList.remove("hidden");
+      renderCalendar(which);
+    }
+
+    function shiftCalendarMonth(which, delta) {
+      _calState.month += delta;
+      if (_calState.month < 0) { _calState.month = 11; _calState.year -= 1; }
+      else if (_calState.month > 11) { _calState.month = 0; _calState.year += 1; }
+      renderCalendar(which);
+    }
+
+    function selectCalendarDate(which, iso) {
+      const sInput = document.getElementById("sc-start-date");
+      const eInput = document.getElementById("sc-end-date");
+      if (which === "start") {
+        sInput.value = iso;
+        if (eInput.value && eInput.value < iso) eInput.value = iso;
+      } else {
+        eInput.value = iso;
+        if (sInput.value && sInput.value > iso) sInput.value = iso;
+      }
+      _syncDateButtons();
+      closeCalendars();
+      refreshLibraryProgress();
+    }
+
+    function renderCalendar(which) {
+      const pop = document.getElementById(`cal-popover-${which}`);
+      if (!pop) return;
+      const y = _calState.year;
+      const m = _calState.month;
+      const monthLabel = new Date(y, m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      const firstDow = new Date(y, m, 1).getDay();
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const prevMonthDays = new Date(y, m, 0).getDate();
+      const sVal = document.getElementById("sc-start-date")?.value || "";
+      const eVal = document.getElementById("sc-end-date")?.value || "";
+      const selectedVal = which === "start" ? sVal : eVal;
+      const todayIso = _fmtISO(new Date());
+
+      let cells = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+        .map((d) => `<div class="cal-dow">${d}</div>`)
+        .join("");
+
+      for (let i = 0; i < 42; i++) {
+        let cellDate;
+        let outside = false;
+        if (i < firstDow) {
+          cellDate = new Date(y, m - 1, prevMonthDays - firstDow + i + 1);
+          outside = true;
+        } else if (i >= firstDow + daysInMonth) {
+          cellDate = new Date(y, m + 1, i - (firstDow + daysInMonth) + 1);
+          outside = true;
+        } else {
+          cellDate = new Date(y, m, i - firstDow + 1);
+        }
+        const iso = _fmtISO(cellDate);
+        const cls = ["cal-day"];
+        if (outside) cls.push("outside");
+        if (iso === todayIso) cls.push("today");
+        if (sVal && eVal && iso > sVal && iso < eVal) cls.push("in-range");
+        if (iso === selectedVal || (sVal && eVal && (iso === sVal || iso === eVal))) {
+          cls.push("selected");
+        }
+        cells += `<button type="button" class="${cls.join(" ")}" onclick="selectCalendarDate('${which}','${iso}')">${cellDate.getDate()}</button>`;
+      }
+
+      pop.innerHTML = `
+        <div class="cal-head">
+          <button type="button" class="cal-nav" onclick="shiftCalendarMonth('${which}', -1)" aria-label="Previous month">‹</button>
+          <span class="cal-title">${monthLabel}</span>
+          <button type="button" class="cal-nav" onclick="shiftCalendarMonth('${which}', 1)" aria-label="Next month">›</button>
+        </div>
+        <div class="cal-grid">${cells}</div>
+        <div class="cal-foot">
+          <button type="button" class="btn btn-sm" style="padding:2px 8px;" onclick="selectCalendarDate('${which}','${todayIso}')">Today</button>
+          <button type="button" class="btn btn-sm" style="padding:2px 8px;" onclick="document.getElementById('sc-${which}-date').value=''; _syncDateButtons(); closeCalendars(); refreshLibraryProgress();">Clear</button>
+        </div>
+      `;
+    }
+
+    document.addEventListener("click", () => { if (_calState.open) closeCalendars(); });
+
+    function clearDateRange() {
+      const s = document.getElementById("sc-start-date");
+      const e = document.getElementById("sc-end-date");
+      if (s) s.value = "";
+      if (e) e.value = "";
+      _syncDateButtons();
+      closeCalendars();
+      refreshLibraryProgress();
+    }
+
     async function refreshLibraryProgress() {
       const libPath = document.getElementById("sc-path")?.value.trim() || "";
       const album = document.getElementById("sc-album")?.value.trim() || "";
       const includeShared = Boolean(document.getElementById("sc-shared")?.checked);
+      const startDate = document.getElementById("sc-start-date")?.value.trim() || "";
+      const endDate = document.getElementById("sc-end-date")?.value.trim() || "";
+      const clearBtn = document.getElementById("sc-dates-clear");
+      if (clearBtn) clearBtn.classList.toggle("hidden", !startDate && !endDate);
       const labelEl = document.getElementById("lib-progress-label");
       const textEl = document.getElementById("lib-progress-text");
       const barEl = document.getElementById("lib-progress-bar");
       if (labelEl) {
-        if (!album) {
-          labelEl.textContent = "Library scan progress";
-        } else if (album.toLowerCase() === "imports" || album.toLowerCase() === "import") {
-          labelEl.textContent = "Imports scan progress";
-        } else {
-          labelEl.textContent = `${album} scan progress`;
+        let base = "Library";
+        if (album && (album.toLowerCase() === "imports" || album.toLowerCase() === "import")) {
+          base = "Imports";
+        } else if (album) {
+          base = album;
         }
+        let range = "";
+        if (startDate && endDate) range = ` (${startDate} – ${endDate})`;
+        else if (startDate) range = ` (from ${startDate})`;
+        else if (endDate) range = ` (through ${endDate})`;
+        labelEl.textContent = `${base} scan progress${range}`;
       }
       if (!textEl || !barEl) return;
       try {
         const res = await fetch(
-          `/api/scan/progress?library_path=${encodeURIComponent(libPath)}&album=${encodeURIComponent(album)}&include_shared=${includeShared}`
+          `/api/scan/progress?library_path=${encodeURIComponent(libPath)}&album=${encodeURIComponent(album)}&include_shared=${includeShared}&start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`
         );
         const data = await res.json();
         if (data.ok) {
@@ -2415,14 +2728,14 @@
       await loadPreferences();
     }
 
-    async function loadAlbums() {
+    async function loadAlbums(forceRefresh = false) {
       const libPath = document.getElementById("sc-path")?.value.trim() || "";
       const includeShared = Boolean(document.getElementById("sc-shared")?.checked);
       const sel = document.getElementById("sc-album");
       if (!sel) return;
       const prev = sel.value;
       try {
-        const res = await fetch(`/api/albums?library_path=${encodeURIComponent(libPath)}&include_shared=${includeShared}`);
+        const res = await fetch(`/api/albums?library_path=${encodeURIComponent(libPath)}&include_shared=${includeShared}&force_refresh=${forceRefresh}`);
         const data = await res.json();
         const opts = [
           `<option value="">All Photos</option>`,
@@ -2670,6 +2983,8 @@
         library_path: document.getElementById("sc-path").value.trim(),
         scan_mode: document.getElementById("sc-mode")?.value || "groups",
         album: document.getElementById("sc-album").value.trim() || null,
+        start_date: document.getElementById("sc-start-date")?.value.trim() || null,
+        end_date: document.getElementById("sc-end-date")?.value.trim() || null,
         prefix: document.getElementById("sc-prefix").value.trim() || null,
         camera: document.getElementById("sc-camera").value.trim() || null,
         min_size_mb: parseFloat(document.getElementById("sc-min-mb").value || "0"),
@@ -2701,6 +3016,10 @@
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       if (tag === "input" || tag === "textarea" || tag === "select") return;
 
+      if (_calState.open) {
+        if (e.key === "Escape") { e.preventDefault(); closeCalendars(); }
+        return;
+      }
       const helpOpen = !document.getElementById("help-modal").classList.contains("hidden");
       if (helpOpen) {
         if (e.key === "Escape") { e.preventDefault(); closeHelp(); }

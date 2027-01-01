@@ -11,6 +11,7 @@ import threading
 import urllib.request
 from pathlib import Path
 from typing import Any
+from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
@@ -66,6 +67,8 @@ class ScanRequest(BaseModel):
     library_path: str = str(Path.home() / "Pictures" / "Photos Library.photoslibrary")
     scan_mode: str = "groups"  # "groups" | "junk"
     album: str | None = None
+    start_date: str | None = None
+    end_date: str | None = None
     prefix: str | None = None
     camera: str | None = None
     min_size_mb: float = 0.0
@@ -180,11 +183,73 @@ def create_app(
                 return False
         return True
 
+    def _in_date_range(pdt: Any, start_date: str, end_date: str) -> bool:
+        s = date.fromisoformat(start_date.strip()) if start_date and start_date.strip() else None
+        e = date.fromisoformat(end_date.strip()) if end_date and end_date.strip() else None
+        if s is None and e is None:
+            return True
+        if pdt is None:
+            return False
+        pd = pdt.date() if hasattr(pdt, "date") else pdt
+        if s is not None and pd < s:
+            return False
+        if e is not None and pd > e:
+            return False
+        return True
+
+    # Lightweight in-memory metadata snapshot for /api/albums and /api/scan/progress.
+    # Stores only compact tuples (uuid, date, flags, album names) — never full PhotosDB
+    # objects or pixels — and skips caching libraries larger than MAX_CACHED_PHOTOS.
+    MAX_CACHED_PHOTOS = 100_000
+    _meta_lock = threading.Lock()
+    _meta_cache: dict[str, tuple[tuple[int, int], list[tuple[str, date | None, bool, bool, bool, tuple[str, ...]]]]] = {}
+
+    def _photos_db_sig(target: Path) -> tuple[int, int]:
+        db_file = target / "database" / "Photos.sqlite"
+        wal_file = target / "database" / "Photos.sqlite-wal"
+        db_m = db_file.stat().st_mtime_ns if db_file.exists() else 0
+        wal_m = wal_file.stat().st_mtime_ns if wal_file.exists() else 0
+        return (db_m, wal_m)
+
+    def _load_apple_meta_snapshot(
+        target: Path,
+        force_refresh: bool = False,
+    ) -> list[tuple[str, date | None, bool, bool, bool, tuple[str, ...]]]:
+        key = str(target.resolve())
+        sig = _photos_db_sig(target)
+        with _meta_lock:
+            if not force_refresh and key in _meta_cache:
+                cached_sig, cached_entries = _meta_cache[key]
+                if cached_sig == sig:
+                    return cached_entries
+            import osxphotos
+
+            db = osxphotos.PhotosDB(str(target))
+            entries: list[tuple[str, date | None, bool, bool, bool, tuple[str, ...]]] = []
+            for p in db.photos(images=True, movies=False):
+                if getattr(p, "intrash", False) or getattr(p, "hidden", False):
+                    continue
+                is_ro = bool(getattr(p, "shared", False)) and not bool(getattr(p, "shared_library", False))
+                is_syn = bool(getattr(p, "syndicated", False))
+                has_imp = getattr(p, "import_info", None) is not None
+                pdt = getattr(p, "date", None)
+                pdate = pdt.date() if pdt is not None else None
+                albums = tuple(str(a) for a in (getattr(p, "albums", None) or []) if a)
+                entries.append((str(p.uuid), pdate, is_ro, is_syn, has_imp, albums))
+            if len(entries) <= MAX_CACHED_PHOTOS:
+                _meta_cache[key] = (sig, entries)
+            else:
+                _meta_cache.pop(key, None)
+            return entries
+
     @app.get("/api/scan/progress")
     def api_scan_progress(
         library_path: str = Query(default=""),
         album: str = Query(default=""),
         include_shared: bool = Query(default=False),
+        start_date: str = Query(default=""),
+        end_date: str = Query(default=""),
+        force_refresh: bool = Query(default=False),
     ) -> dict[str, Any]:
         target = (
             Path(library_path).expanduser()
@@ -198,20 +263,22 @@ def create_app(
                 done = store.get_reviewed_uuids(include_skipped=True)
             adapter = open_library(target, library_type="auto")
             if adapter.library_type == "apple_photos":
-                import osxphotos
-
-                db = osxphotos.PhotosDB(str(target))
-                if album and album.lower() not in {"imports", "import"}:
-                    pool = db.photos(albums=[album], images=True, movies=False)
-                else:
-                    pool = db.photos(images=True, movies=False)
+                entries = _load_apple_meta_snapshot(target, force_refresh=force_refresh)
+                album_lc = album.lower().strip() if album else ""
+                is_imports = album_lc in {"imports", "import"}
                 eligible = []
-                for p in pool:
-                    if not _is_scannable_apple_photo(p, include_shared=include_shared):
+                for uuid, pdate, is_ro, is_syn, has_imp, albums in entries:
+                    if not include_shared and (is_ro or is_syn):
                         continue
-                    if album and album.lower() in {"imports", "import"} and getattr(p, "import_info", None) is None:
+                    if not _in_date_range(pdate, start_date, end_date):
                         continue
-                    eligible.append(str(p.uuid))
+                    if album_lc:
+                        if is_imports:
+                            if not has_imp:
+                                continue
+                        elif not any(a.lower() == album_lc for a in albums):
+                            continue
+                    eligible.append(uuid)
             else:
                 eligible = [p.uuid for p in adapter.iter_photos()]
 
@@ -264,25 +331,28 @@ def create_app(
     def api_albums(
         library_path: str = Query(default=""),
         include_shared: bool = Query(default=False),
+        force_refresh: bool = Query(default=False),
     ) -> dict[str, Any]:
         target = Path(library_path).expanduser() if library_path else (Path.home() / "Pictures" / "Photos Library.photoslibrary")
         if not target.exists():
             return {"ok": False, "albums": [], "message": "Library not found."}
         try:
-            import osxphotos
-
             with _store() as store:
                 done = store.get_reviewed_uuids(include_skipped=True)
-            db = osxphotos.PhotosDB(str(target))
+            entries = _load_apple_meta_snapshot(target, force_refresh=force_refresh)
             # Count scannable & scanned images per user album (matching /api/scan/progress)
-            stats: dict[str, tuple[int, int]] = {}
-            for name in db.albums:
-                if name:
-                    pool = db.photos(albums=[name], images=True, movies=False)
-                    eligible = [str(p.uuid) for p in pool if _is_scannable_apple_photo(p, include_shared=include_shared)]
-                    if eligible:
-                        scanned = sum(1 for u in eligible if u in done)
-                        stats[str(name)] = (len(eligible), scanned)
+            totals: dict[str, list[int]] = {}
+            for uuid, _pdate, is_ro, is_syn, _has_imp, albums in entries:
+                if not include_shared and (is_ro or is_syn):
+                    continue
+                is_done = 1 if uuid in done else 0
+                for name in albums:
+                    bucket = totals.get(name)
+                    if bucket is None:
+                        totals[name] = [1, is_done]
+                    else:
+                        bucket[0] += 1
+                        bucket[1] += is_done
             albums = [
                 {
                     "name": name,
@@ -290,7 +360,8 @@ def create_app(
                     "scanned": scanned,
                     "percent": round((scanned / total) * 100.0, 1) if total > 0 else 0.0,
                 }
-                for name, (total, scanned) in sorted(stats.items(), key=lambda kv: kv[0].lower())
+                for name, (total, scanned) in sorted(totals.items(), key=lambda kv: kv[0].lower())
+                if total > 0
             ]
             return {"ok": True, "albums": albums}
         except Exception as exc:
@@ -537,6 +608,8 @@ def create_app(
                             filename_prefix=None if body.scan_mode == "junk" else (body.prefix or None),
                             min_size_mb=0.0 if body.scan_mode == "junk" else body.min_size_mb,
                             album_filter=body.album or None,
+                            start_date=body.start_date or None,
+                            end_date=body.end_date or None,
                             sort_order=body.sort_order,
                             exclude_uuids=already_done if already_done else None,
                         )
@@ -643,6 +716,8 @@ def create_app(
                                         filename_prefix=body.prefix or None,
                                         min_size_mb=body.min_size_mb,
                                         album_filter=body.album or None,
+                                        start_date=body.start_date or None,
+                                        end_date=body.end_date or None,
                                         sort_order=body.sort_order,
                                         exclude_uuids=already_done if already_done else None,
                                     )

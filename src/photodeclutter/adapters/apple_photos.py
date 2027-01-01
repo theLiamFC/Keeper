@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 from photodeclutter.adapters.base import LibraryAdapter
@@ -25,6 +26,8 @@ class ApplePhotosAdapter(LibraryAdapter):
         filename_prefix: str | None = None,
         min_size_mb: float = 0.0,
         album_filter: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
         sort_order: str = "newest",
         exclude_uuids: set[str] | None = None,
     ) -> Iterator[PhotoRecord]:
@@ -55,6 +58,8 @@ class ApplePhotosAdapter(LibraryAdapter):
         prefix_needle = filename_prefix.lower().strip() if filename_prefix else None
         album_needle = album_filter.lower().strip() if album_filter else None
         min_bytes = int(min_size_mb * 1024 * 1024) if min_size_mb > 0 else 0
+        start_d = date.fromisoformat(start_date.strip()) if start_date and start_date.strip() else None
+        end_d = date.fromisoformat(end_date.strip()) if end_date and end_date.strip() else None
 
         count = 0
         for photo in photos:
@@ -62,6 +67,15 @@ class ApplePhotosAdapter(LibraryAdapter):
                 continue
             if getattr(photo, "intrash", False) or getattr(photo, "hidden", False):
                 continue
+            if start_d is not None or end_d is not None:
+                pdt = getattr(photo, "date", None)
+                if pdt is None:
+                    continue
+                pd = pdt.date()
+                if start_d is not None and pd < start_d:
+                    continue
+                if end_d is not None and pd > end_d:
+                    continue
             # Skip Messages / "Shared with You" (syndicated) and read-only Shared Albums
             # (shared=True and shared_library=False -> PhotoKit returns canDelete=False).
             # Personal iCloud Library AND editable iCloud Shared Library photos are kept!
