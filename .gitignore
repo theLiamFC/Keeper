@@ -1,0 +1,24 @@
+# Python & packaging
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+dist/
+build/
+
+# Personal data, cache & logs (never commit!)
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+lifetime_stats.json
+learned_preferences.json
+
+# Generated macOS app bundle & OS clutter
+Keeper.app/
+.DS_Store
+*.icns

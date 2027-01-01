@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photodeclutter"
+version = "0.1.0"
+description = "100% local, zero-cost photoshoot & burst declutterer for Apple Photos and iPhoto on Apple Silicon."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pillow>=10.0",
+    "pillow-heif>=0.16",
+    "torch>=2.2",
+    "transformers>=4.44",
+    "osxphotos>=0.68",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+phase2 = [
+    "opencv-python-headless>=4.9",
+    "mediapipe>=0.10",
+    "pyobjc-framework-Vision>=10.0",
+    "pyobjc-framework-Quartz>=10.0",
+]
+phase3 = [
+    "fastapi>=0.111",
+    "uvicorn>=0.30",
+    "photoscript>=0.4",
+]
+desktop = [
+    "pywebview>=5.0",
+]
+phase4 = [
+    "scikit-learn>=1.5",
+]
+
+[project.scripts]
+photodeclutter = "photodeclutter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

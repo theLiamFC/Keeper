@@ -1,0 +1,494 @@
+"""FastAPI local web server for PhotoDeclutter Phase 3."""
+
+from __future__ import annotations
+
+import io
+import os
+import signal
+import subprocess
+import threading
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse, Response
+from PIL import Image, ImageOps
+from pydantic import BaseModel
+
+from photodeclutter.actions import DEFAULT_STAGING_ALBUM, delete_verified_photos, sync_staging_album
+from photodeclutter.adapters import open_library
+from photodeclutter.config import AppConfig
+from photodeclutter.embeddings import create_embedder
+from photodeclutter.grouping import filter_candidate_photos_for_embedding, group_similar_photos
+from photodeclutter.lifetime import load_lifetime_stats, record_lifetime_deletion
+from photodeclutter.scoring.features import extract_photo_features
+from photodeclutter.scoring.preferences import (
+    HUMAN_LABELS,
+    load_blended_weights,
+    load_preferences,
+    reset_preferences,
+    train_preferences_from_db,
+)
+from photodeclutter.scoring.ranker import PORTRAIT_DEFAULT_WEIGHTS, UNIVERSAL_DEFAULT_WEIGHTS, rank_group
+from photodeclutter.storage import DeclutterStore
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+class DecideRequest(BaseModel):
+    winner_uuids: list[str]
+    reject_uuids: list[str]
+    reason_tag: str | None = None
+    sync_album: bool = False
+
+
+class SwapRequest(BaseModel):
+    reason_tag: str | None = None
+
+
+class RejectKeeperRequest(BaseModel):
+    photo_uuid: str
+
+
+class CommitDeleteRequest(BaseModel):
+    dry_run: bool = False
+
+
+class ScanRequest(BaseModel):
+    library_path: str = str(Path.home() / "Pictures" / "Photos Library.photoslibrary")
+    album: str | None = None
+    prefix: str | None = None
+    camera: str | None = None
+    min_size_mb: float = 0.0
+    bucket_by: str = "day"
+    time_window: float = 120.0
+    threshold: float = 0.87
+    limit: int | None = 500
+    sort_order: str = "newest"
+    include_shared: bool = False
+    include_reviewed: bool = False
+    match_orientation: bool = True
+    backend: str = "dinov2-small"
+
+
+def _register_heif() -> None:
+    try:
+        from pillow_heif import register_heif_opener
+
+        register_heif_opener()
+    except Exception:
+        pass
+
+
+def create_app(
+    db_path: Path | str = "data/photodeclutter.db",
+    lifetime_path: Path | str | None = None,
+) -> FastAPI:
+    _register_heif()
+    resolved_db = Path(db_path).expanduser()
+    resolved_lifetime = (
+        Path(lifetime_path).expanduser()
+        if lifetime_path is not None
+        else resolved_db.parent / "lifetime_stats.json"
+    )
+    resolved_prefs = resolved_db.parent / "learned_preferences.json"
+    app = FastAPI(title="Keeper", version="0.4.0")
+    scan_lock = threading.Lock()
+    scan_state: dict[str, Any] = {
+        "running": False,
+        "phase": "idle",
+        "message": "Ready to scan.",
+        "error": None,
+        "summary": None,
+    }
+
+    def _store() -> DeclutterStore:
+        return DeclutterStore(resolved_db)
+
+    def _merged_stats(store: DeclutterStore) -> dict[str, Any]:
+        stats = store.get_ui_stats()
+        lt = load_lifetime_stats(resolved_lifetime)
+        stats["lifetime_deleted_photos"] = lt["total_deleted_photos"]
+        stats["lifetime_deleted_bytes"] = lt["total_deleted_bytes"]
+        return stats
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> HTMLResponse:
+        html_path = STATIC_DIR / "index.html"
+        return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+    @app.get("/api/stats")
+    def api_stats() -> dict[str, Any]:
+        with _store() as store:
+            return _merged_stats(store)
+
+    @app.get("/api/config")
+    def api_config() -> dict[str, Any]:
+        return {
+            "default_library_path": str(Path.home() / "Pictures" / "Photos Library.photoslibrary"),
+            "data_dir": str(resolved_db.parent),
+        }
+
+    @app.post("/api/quit")
+    def api_quit() -> dict[str, Any]:
+        def _stop() -> None:
+            import time
+
+            time.sleep(0.3)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        threading.Thread(target=_stop, daemon=True).start()
+        return {"ok": True, "message": "Keeper is shutting down."}
+
+    @app.get("/api/groups")
+    def api_groups(status: str = Query(default="all")) -> list[dict[str, Any]]:
+        with _store() as store:
+            return store.list_groups_for_ui(status=status)
+
+    @app.get("/api/groups/{group_id}")
+    def api_group_detail(group_id: str) -> dict[str, Any]:
+        with _store() as store:
+            detail = store.get_group_detail(group_id)
+            if detail is None:
+                raise HTTPException(status_code=404, detail="Group not found")
+            return detail
+
+    @app.post("/api/groups/{group_id}/decide")
+    def api_decide_group(group_id: str, body: DecideRequest) -> dict[str, Any]:
+        with _store() as store:
+            if not body.winner_uuids and not body.reject_uuids:
+                raise HTTPException(status_code=400, detail="Provide photos to keep or reject.")
+            store.stage_group_decision(
+                group_id,
+                winner_uuids=body.winner_uuids,
+                reject_uuids=body.reject_uuids,
+                reason_tag=body.reason_tag,
+            )
+            sync_msg = None
+            if body.sync_album and body.reject_uuids:
+                all_photos = {p.uuid: p for p in store.load_photos()}
+                reject_records = [all_photos[u] for u in body.reject_uuids if u in all_photos]
+                res = sync_staging_album(reject_records, album_name=DEFAULT_STAGING_ALBUM)
+                sync_msg = res.message
+            return {
+                "ok": True,
+                "stats": _merged_stats(store),
+                "sync_message": sync_msg,
+            }
+
+    @app.post("/api/groups/{group_id}/skip")
+    def api_skip_group(group_id: str) -> dict[str, Any]:
+        with _store() as store:
+            store.skip_group(group_id)
+            return {"ok": True, "stats": store.get_ui_stats()}
+
+    @app.get("/api/staging")
+    def api_staging() -> list[dict[str, Any]]:
+        with _store() as store:
+            return store.list_staged_pairs()
+
+    @app.post("/api/staging/{pair_id}/swap")
+    def api_swap_pair(pair_id: int, body: SwapRequest) -> dict[str, Any]:
+        with _store() as store:
+            res = store.swap_staged_pair(pair_id, reason_tag=body.reason_tag)
+            if res is None:
+                raise HTTPException(status_code=404, detail="Staged pair not found")
+            return {"ok": True, "swapped": res, "stats": store.get_ui_stats()}
+
+    @app.post("/api/staging/{pair_id}/keep")
+    def api_keep_both(pair_id: int) -> dict[str, Any]:
+        with _store() as store:
+            ok = store.keep_both_staged_pair(pair_id)
+            if not ok:
+                raise HTTPException(status_code=404, detail="Staged pair not found")
+            return {"ok": True, "stats": _merged_stats(store)}
+
+    @app.post("/api/staging/group/{group_id}/reopen")
+    def api_reopen_group(group_id: str) -> dict[str, Any]:
+        with _store() as store:
+            ok = store.reopen_group_for_review(group_id)
+            if not ok:
+                raise HTTPException(status_code=404, detail="Group not found")
+            return {"ok": True, "stats": _merged_stats(store)}
+
+    @app.post("/api/staging/group/{group_id}/reject")
+    def api_reject_keeper(group_id: str, body: RejectKeeperRequest) -> dict[str, Any]:
+        with _store() as store:
+            ok = store.move_keeper_to_staged(group_id, body.photo_uuid)
+            if not ok:
+                raise HTTPException(status_code=404, detail="Group not found")
+            return {"ok": True, "stats": _merged_stats(store)}
+
+    @app.post("/api/staging/sync-album")
+    def api_sync_album() -> dict[str, Any]:
+        with _store() as store:
+            staged = store.get_staged_photo_records()
+            photos = [p for _, p in staged]
+            res = sync_staging_album(photos, album_name=DEFAULT_STAGING_ALBUM)
+            return {"ok": res.ok, "count": res.count, "skipped": res.skipped, "message": res.message}
+
+    @app.post("/api/staging/commit-delete")
+    def api_commit_delete(body: CommitDeleteRequest) -> dict[str, Any]:
+        with _store() as store:
+            staged = store.get_staged_photo_records()
+            pair_ids = [pid for pid, _ in staged]
+            photos = [p for _, p in staged]
+            res = delete_verified_photos(photos, dry_run=body.dry_run)
+            deleted_set = set(res.deleted_uuids)
+            if not body.dry_run and res.ok and res.count > 0:
+                if deleted_set:
+                    confirmed_pair_ids = [pid for pid, p in staged if p.uuid in deleted_set]
+                    freed_bytes = sum((p.file_size or 0) for p in photos if p.uuid in deleted_set)
+                else:
+                    confirmed_pair_ids = pair_ids
+                    freed_bytes = sum((p.file_size or 0) for p in photos)
+                store.mark_staged_deleted(confirmed_pair_ids)
+                record_lifetime_deletion(len(confirmed_pair_ids), freed_bytes, path=resolved_lifetime)
+            else:
+                freed_bytes = 0
+            return {
+                "ok": res.ok,
+                "count": res.count,
+                "skipped": res.skipped,
+                "freed_bytes": freed_bytes,
+                "message": res.message,
+                "stats": _merged_stats(store),
+            }
+
+    @app.get("/api/image/{uuid}")
+    def api_image(uuid: str, size: int = Query(default=1200, ge=200, le=2400)) -> Response:
+        with _store() as store:
+            row = store.conn.execute(
+                "SELECT path, thumbnail_path FROM photos WHERE uuid = ?",
+                (uuid,),
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Photo not found")
+
+        thumb = Path(row["thumbnail_path"]) if row["thumbnail_path"] else None
+        orig = Path(row["path"]) if row["path"] else None
+        target = thumb if (thumb and thumb.exists()) else (orig if (orig and orig.exists()) else None)
+        if target is None:
+            raise HTTPException(status_code=404, detail="No local image file available")
+
+        with Image.open(target) as img:
+            oriented = ImageOps.exif_transpose(img).convert("RGB")
+            oriented.thumbnail((size, size), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            oriented.save(buf, format="JPEG", quality=86)
+        return Response(
+            content=buf.getvalue(),
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+    @app.get("/api/scan/status")
+    def api_scan_status() -> dict[str, Any]:
+        with scan_lock:
+            return dict(scan_state)
+
+    @app.post("/api/scan/browse")
+    def api_scan_browse() -> dict[str, Any]:
+        script = 'POSIX path of (choose folder with prompt "Select Photos Library, iPhoto Library, or Folder")'
+        proc = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return {"ok": False, "path": None, "message": "Selection cancelled."}
+        chosen = proc.stdout.strip().rstrip("/")
+        return {"ok": bool(chosen), "path": chosen or None}
+
+    @app.post("/api/scan/start")
+    def api_scan_start(body: ScanRequest) -> dict[str, Any]:
+        with scan_lock:
+            if scan_state["running"]:
+                return {"ok": False, "message": "A scan is already running."}
+            scan_state.update(
+                {
+                    "running": True,
+                    "phase": "indexing",
+                    "message": "Scanning library metadata…",
+                    "error": None,
+                    "summary": None,
+                }
+            )
+
+        def _worker() -> None:
+            try:
+                cfg = AppConfig(
+                    db_path=resolved_db,
+                    embedding_backend=body.backend,
+                    max_time_gap_seconds=body.time_window,
+                    bucket_by=body.bucket_by,
+                    similarity_threshold=body.threshold,
+                )
+                adapter = open_library(body.library_path, library_type="auto")
+                effective_limit = 500 if body.limit is None else max(1, min(500, int(body.limit)))
+                if adapter.library_type == "apple_photos":
+                    photos = list(
+                        adapter.iter_photos(
+                            limit=effective_limit,
+                            exclude_shared=not body.include_shared,
+                            camera_filter=body.camera or None,
+                            filename_prefix=body.prefix or None,
+                            min_size_mb=body.min_size_mb,
+                            album_filter=body.album or None,
+                            sort_order=body.sort_order,
+                        )
+                    )
+                else:
+                    photos = list(adapter.iter_photos(limit=effective_limit))
+
+                with _store() as store:
+                    store.upsert_photos(photos)
+                    # Skip photos already kept, skipped, or deleted in prior sessions
+                    if not body.include_reviewed:
+                        already_done = store.get_reviewed_uuids(include_skipped=True)
+                        active_photos = [p for p in photos if p.uuid not in already_done]
+                        skipped_reviewed = len(photos) - len(active_photos)
+                    else:
+                        active_photos = photos
+                        skipped_reviewed = 0
+
+                    candidates = filter_candidate_photos_for_embedding(
+                        active_photos,
+                        bucket_by=cfg.bucket_by,
+                        max_time_gap_seconds=cfg.max_time_gap_seconds,
+                    )
+                    existing = store.get_existing_embedding_uuids(cfg.embedding_backend)
+                    to_embed = [
+                        p for p in candidates
+                        if p.uuid not in existing and p.best_preview_path is not None
+                    ]
+                    if to_embed:
+                        with scan_lock:
+                            scan_state["phase"] = "embedding"
+                            scan_state["message"] = (
+                                f"Matched {len(photos)} photos (skipped {skipped_reviewed} already reviewed, "
+                                f"{len(active_photos) - len(candidates)} singletons). "
+                                f"Computing {len(to_embed)} similarity embeddings…"
+                            )
+                        embedder = create_embedder(cfg.embedding_backend, device=cfg.resolved_device())
+                        paths = [p.best_preview_path for p in to_embed if p.best_preview_path is not None]
+                        uuids = [p.uuid for p in to_embed if p.best_preview_path is not None]
+                        vecs = embedder.embed_paths(paths, batch_size=cfg.batch_size)
+                        store.save_embeddings(cfg.embedding_backend, dict(zip(uuids, vecs)))
+
+                    with scan_lock:
+                        scan_state["phase"] = "grouping"
+                        scan_state["message"] = "Grouping near-duplicate bursts…"
+                    embeddings = store.load_embeddings(cfg.embedding_backend)
+                    groups = group_similar_photos(
+                        active_photos,
+                        embeddings,
+                        max_time_gap_seconds=cfg.max_time_gap_seconds,
+                        similarity_threshold=cfg.similarity_threshold,
+                        bucket_by=cfg.bucket_by,
+                        match_orientation=body.match_orientation,
+                    )
+                    store.replace_groups(groups)
+
+                    # Rank all grouped photos immediately using Apple Vision
+                    grouped_uuids = store.load_grouped_photo_uuids()
+                    photos_by_uuid = {p.uuid: p for p in store.load_photos()}
+                    existing_feats = store.load_photo_features()
+                    to_score = [
+                        photos_by_uuid[u]
+                        for u in sorted(grouped_uuids)
+                        if u in photos_by_uuid and u not in existing_feats
+                    ]
+                    if to_score:
+                        with scan_lock:
+                            scan_state["phase"] = "ranking"
+                            scan_state["message"] = f"Scoring {len(to_score)} grouped photo(s)…"
+                        batch = []
+                        for idx, photo in enumerate(to_score, start=1):
+                            batch.append(extract_photo_features(photo, use_vision=True))
+                            if len(batch) >= 20 or idx == len(to_score):
+                                store.save_photo_features(batch)
+                                batch.clear()
+
+                    all_feats = store.load_photo_features()
+                    u_weights, p_weights = load_blended_weights(resolved_prefs)
+                    for gdict, member_uuids in store.load_groups_with_members():
+                        mphotos = [photos_by_uuid[u] for u in member_uuids if u in photos_by_uuid]
+                        ptype, ranked = rank_group(
+                            mphotos,
+                            all_feats,
+                            universal_weights=u_weights,
+                            portrait_weights=p_weights,
+                        )
+                        store.update_group_rankings(gdict["group_id"], ptype, ranked)
+
+                    summary = store.summary_stats()
+                    with scan_lock:
+                        scan_state.update(
+                            {
+                                "running": False,
+                                "phase": "done",
+                                "message": (
+                                    f"Done! Found {summary['group_count']} group(s) "
+                                    f"({summary['candidate_deletes']} candidate rejects) from {len(photos)} matched photos."
+                                ),
+                                "error": None,
+                                "summary": summary,
+                            }
+                        )
+            except Exception as exc:
+                with scan_lock:
+                    scan_state.update(
+                        {
+                            "running": False,
+                            "phase": "error",
+                            "message": f"Scan failed: {exc}",
+                            "error": str(exc),
+                        }
+                    )
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return {"ok": True, "message": "Scan started."}
+
+    @app.get("/api/preferences")
+    def api_get_preferences() -> dict[str, Any]:
+        with _store() as store:
+            stats = store.get_ui_stats()
+        prefs = load_preferences(resolved_prefs)
+        return {
+            "logged_decisions": stats["preference_decisions"],
+            "trained": prefs is not None,
+            "labels": HUMAN_LABELS,
+            "preferences": prefs,
+            "default_universal": UNIVERSAL_DEFAULT_WEIGHTS,
+            "default_portrait": PORTRAIT_DEFAULT_WEIGHTS,
+        }
+
+    @app.post("/api/preferences/train")
+    def api_train_preferences() -> dict[str, Any]:
+        prefs = train_preferences_from_db(resolved_db, prefs_path=resolved_prefs)
+        # Re-rank pending groups immediately using the newly learned weights
+        with _store() as store:
+            photos_by_uuid = {p.uuid: p for p in store.load_photos()}
+            all_feats = store.load_photo_features()
+            u_w, p_w = load_blended_weights(resolved_prefs)
+            for gdict, member_uuids in store.load_groups_with_members():
+                if gdict["status"] != "pending":
+                    continue
+                mphotos = [photos_by_uuid[u] for u in member_uuids if u in photos_by_uuid]
+                ptype, ranked = rank_group(mphotos, all_feats, universal_weights=u_w, portrait_weights=p_w)
+                store.update_group_rankings(gdict["group_id"], ptype, ranked)
+        return {
+            "ok": True,
+            "preferences": prefs,
+            "message": f"Trained on {prefs['total_decisions']} decision(s) ({prefs['portrait_decisions']} portrait).",
+        }
+
+    @app.post("/api/preferences/reset")
+    def api_reset_preferences() -> dict[str, Any]:
+        reset_preferences(resolved_prefs)
+        return {"ok": True, "message": "Reset to default ranking weights."}
+
+    return app
