@@ -43,6 +43,7 @@ rm -rf build dist/Keeper dist/Keeper.app dist/Keeper.dmg
   --collect-data "tzdata" \
   --collect-data "textx" \
   --collect-data "transformers" \
+  --collect-all "kernels" \
   --collect-submodules "photodeclutter" \
   --hidden-import "PIL._tkinter_finder" \
   --hidden-import "pillow_heif" \

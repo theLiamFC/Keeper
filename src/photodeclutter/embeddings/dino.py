@@ -47,7 +47,10 @@ class DinoEmbedder(Embedder):
 
         self._processor = AutoImageProcessor.from_pretrained(self.model_id)
         dtype = torch.float16 if self.device == "mps" else torch.float32
-        self._model = AutoModel.from_pretrained(self.model_id, dtype=dtype)
+        try:
+            self._model = AutoModel.from_pretrained(self.model_id, dtype=dtype, use_kernels=False)
+        except TypeError:
+            self._model = AutoModel.from_pretrained(self.model_id, dtype=dtype)
         self._model.to(self.device)
         self._model.eval()
 
