@@ -30,7 +30,11 @@ rm -rf build dist/Keeper dist/Keeper.app dist/Keeper.dmg
   --paths "src" \
   --add-data "src/photodeclutter/web/static:photodeclutter/web/static" \
   --collect-all "osxphotos" \
+  --collect-all "utitools" \
+  --collect-all "osxmetadata" \
+  --collect-all "cgmetadata" \
   --collect-all "webview" \
+  --collect-data "transformers" \
   --collect-submodules "photodeclutter" \
   --hidden-import "PIL._tkinter_finder" \
   --hidden-import "pillow_heif" \
