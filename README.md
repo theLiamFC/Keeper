@@ -1,4 +1,8 @@
-# Keeper
+<p align="center">
+  <img src="assets/keeper-icon.svg" alt="Keeper icon" width="88" height="88" />
+</p>
+
+<h1 align="center">Keeper</h1>
 
 100% local, zero-cost macOS app (optimized for Apple Silicon M1–M4) that groups visually similar photos, ranks each group using native Vision & aesthetic signals, lets you review keepers cleanly in a native Mac window, safely moves rejects to **Recently Deleted**, and learns your personal taste over time **without storing raw photos**.
 
