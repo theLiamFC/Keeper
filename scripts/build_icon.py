@@ -11,22 +11,24 @@ from PIL import Image, ImageDraw
 size = 1024
 img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
 draw = ImageDraw.Draw(img)
+# Apple macOS icon grid: 824x824 rounded square centered inside 1024x1024 (100px margin)
+box_pad = 100
 draw.rounded_rectangle(
-    [32, 32, size - 32, size - 32],
-    radius=180,
+    [box_pad, box_pad, size - box_pad, size - box_pad],
+    radius=185,
     fill=(251, 251, 250, 255),
     outline=(208, 208, 204, 255),
-    width=14,
+    width=12,
 )
 
-n, pad, gap = 3, 156, 48
-cell = (size - pad * 2 - gap * (n - 1)) // n
+n, inner_pad, gap = 3, 210, 42
+cell = (size - inner_pad * 2 - gap * (n - 1)) // n
 for r in range(n):
     for c in range(n):
-        x0 = pad + c * (cell + gap)
-        y0 = pad + r * (cell + gap)
+        x0 = inner_pad + c * (cell + gap)
+        y0 = inner_pad + r * (cell + gap)
         color = (54, 135, 84, 255) if (r == 1 and c == 1) else (180, 180, 176, 255)
-        draw.rounded_rectangle([x0, y0, x0 + cell, y0 + cell], radius=22, fill=color)
+        draw.rounded_rectangle([x0, y0, x0 + cell, y0 + cell], radius=20, fill=color)
 
 iconset = Path("/tmp/Keeper.iconset")
 if iconset.exists():
