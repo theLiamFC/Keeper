@@ -55,6 +55,9 @@ echo "==> Updating Info.plist (v${VERSION} + Photos usage description)..."
 /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string Keeper reads and safely moves selected duplicate photos to Recently Deleted." "$PLIST" 2>/dev/null || \
   /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription Keeper reads and safely moves selected duplicate photos to Recently Deleted." "$PLIST"
 
+echo "==> Ad-hoc signing Keeper.app (required on Apple Silicon)..."
+codesign --force --deep --sign - "dist/Keeper.app"
+
 echo "==> Packaging dist/Keeper.dmg..."
 STAGE_DIR="$(mktemp -d)"
 cp -R "dist/Keeper.app" "${STAGE_DIR}/Keeper.app"
