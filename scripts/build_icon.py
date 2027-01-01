@@ -14,9 +14,9 @@ draw = ImageDraw.Draw(img)
 draw.rounded_rectangle(
     [32, 32, size - 32, size - 32],
     radius=180,
-    fill=(28, 28, 30, 255),
-    outline=(72, 72, 76, 255),
-    width=12,
+    fill=(251, 251, 250, 255),
+    outline=(208, 208, 204, 255),
+    width=14,
 )
 
 n, pad, gap = 3, 156, 48
@@ -25,7 +25,7 @@ for r in range(n):
     for c in range(n):
         x0 = pad + c * (cell + gap)
         y0 = pad + r * (cell + gap)
-        color = (63, 153, 96, 255) if (r == 1 and c == 1) else (112, 112, 116, 255)
+        color = (54, 135, 84, 255) if (r == 1 and c == 1) else (180, 180, 176, 255)
         draw.rounded_rectangle([x0, y0, x0 + cell, y0 + cell], radius=22, fill=color)
 
 iconset = Path("/tmp/Keeper.iconset")

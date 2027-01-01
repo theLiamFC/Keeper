@@ -685,6 +685,12 @@ class DeclutterStore:
                     if delta <= tossup_margin or (has_missing_face and likely_different_shot):
                         recommended.append(p["uuid"])
 
+                # Never suggest keeping EVERY photo in a group — always suggest at least
+                # the lowest-ranked photo as a candidate to delete.
+                if len(photos_out) >= 2 and len(recommended) >= len(photos_out):
+                    lowest_uuid = photos_out[-1]["uuid"]
+                    recommended = [u for u in recommended if u != lowest_uuid]
+
         out["recommended_keepers"] = recommended
         return out
 

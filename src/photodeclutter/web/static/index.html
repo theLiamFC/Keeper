@@ -108,6 +108,7 @@
       --red-text: #f9f3f3;
     }
     * { box-sizing: border-box; }
+    button, input, select, textarea { font-family: inherit; }
     body {
       margin: 0;
       background: var(--bg);
@@ -576,14 +577,60 @@
       justify-content: flex-end;
     }
     .setting-select {
+      appearance: none;
+      -webkit-appearance: none;
       width: 165px;
-      padding: 5px 8px;
+      padding: 6px 28px 6px 10px;
+      background-color: var(--surface-2);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23888888' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 9px center;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .setting-select:hover {
+      background-color: var(--surface-hover);
+    }
+    .setting-select:focus {
+      border-color: var(--accent);
+    }
+    .scan-progress {
+      width: 100%;
+      height: 4px;
+      background: var(--border);
+      border-radius: 1px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .scan-progress-bar {
+      width: 32%;
+      height: 100%;
+      background: var(--green);
+      animation: scanSlide 1.25s ease-in-out infinite;
+    }
+    @keyframes scanSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(340%); }
+    }
+    .setting-input {
+      padding: 6px 10px;
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       font-size: 12px;
-      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .setting-input:focus {
+      border-color: var(--accent);
     }
     .setting-toggle {
       position: relative;
@@ -674,15 +721,15 @@
     </div>
     <nav class="tabs" id="tabs-nav">
       <div class="tab-indicator" id="tab-indicator"></div>
-      <button id="tab-scan" class="tab" onclick="switchTab('scan')">Scan Library</button>
-      <button id="tab-review" class="tab active" onclick="switchTab('review')">Review Groups<span id="pending-count-tab" class="tab-badge zero">0</span></button>
+      <button id="tab-scan" class="tab active" onclick="switchTab('scan')">Scan Library</button>
+      <button id="tab-review" class="tab" onclick="switchTab('review')">Review Groups<span id="pending-count-tab" class="tab-badge zero">0</span></button>
       <button id="tab-verify" class="tab" onclick="switchTab('verify')">Final Verification<span id="staged-count-tab" class="tab-badge zero">0</span></button>
       <button id="tab-prefs" class="tab" onclick="switchTab('prefs')">Preferences</button>
     </nav>
   </header>
 
   <main>
-    <section id="view-review">
+    <section id="view-review" class="hidden">
       <div class="toolbar">
         <div id="group-meta">Loading groups…</div>
         <div class="toolbar-group">
@@ -727,101 +774,183 @@
       </div>
     </section>
 
-    <section id="view-scan" class="hidden">
-      <div class="toolbar" style="flex-direction:column; align-items:stretch; gap:14px; max-width:860px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <strong>Scan Library / Folder / Album</strong>
-          <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm" type="button" onclick="applyScanPreset('mirrorless')">Preset: Sony Mirrorless (DSC, ≥2 MB)</button>
-            <button class="btn btn-sm" type="button" onclick="applyScanPreset('all500')">Preset: Recent 500 Photos</button>
+    <section id="view-scan">
+      <div class="settings-card">
+        <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <span>Scan Library</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; text-transform:none; letter-spacing:0;">
+            <button id="preset-recent500" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('recent500')">Recent 500</button>
+            <button id="preset-highres" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('highres')">High-Res (≥2 MB)</button>
+            <button id="preset-tight" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('tight')">Tight Bursts (15s)</button>
+            <button id="preset-shoot" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('shoot')">Photoshoot (10m)</button>
           </div>
         </div>
 
-        <div style="display:flex; gap:8px; align-items:center;">
-          <input id="sc-path" type="text" value="" placeholder="~/Pictures/Photos Library.photoslibrary"
-            style="flex:1; padding:7px 10px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius); font-size:12px;" />
-          <button class="btn" type="button" onclick="browseLibrary()">Browse…</button>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Library or folder</div>
+            <div class="setting-desc">Apple Photos library, legacy iPhoto library, or any folder of images.</div>
+          </div>
+          <div class="setting-control" style="gap:6px; width:440px; max-width:100%;">
+            <input id="sc-path" class="setting-input" type="text" value="" placeholder="~/Pictures/Photos Library.photoslibrary"
+              style="flex:1; min-width:0;" />
+            <button class="btn btn-sm" type="button" onclick="browseLibrary()">Browse…</button>
+          </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px 10px; font-size:12px; align-items:start;">
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Album filter (optional)</span>
-            <input id="sc-album" type="text" placeholder="e.g. Imports or Japan"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Filename prefix</span>
-            <input id="sc-prefix" type="text" placeholder="e.g. DSC"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Camera make/model</span>
-            <input id="sc-camera" type="text" placeholder="e.g. Sony"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Min size (MB)</span>
-            <input id="sc-min-mb" type="number" step="0.5" min="0" value="0"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Time bucket</span>
-            <select id="sc-bucket"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);">
-              <option value="day" selected>Same day</option>
-              <option value="hour">Same hour</option>
-              <option value="none">No bucket</option>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Album</div>
+            <div class="setting-desc">Limit the scan to a specific Apple Photos album or camera imports.</div>
+          </div>
+          <div class="setting-control" style="gap:6px;">
+            <select id="sc-album" class="setting-select" style="width:210px;">
+              <option value="">All Photos</option>
+              <option value="Imports">Imports (Camera / External)</option>
             </select>
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Time window (sec)</span>
-            <input id="sc-window" type="number" min="10" value="120"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Similarity threshold</span>
-            <input id="sc-threshold" type="number" step="0.01" min="0.6" max="0.99" value="0.87"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Scan order</span>
-            <select id="sc-order"
-              style="padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);">
-              <option value="newest" selected>Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="default">Library default</option>
-            </select>
-          </label>
-          <label style="display:flex; flex-direction:column; gap:4px;">
-            <span style="color:var(--muted);">Photos to scan (max 500)</span>
-            <div style="display:flex; gap:4px;">
-              <input id="sc-limit" type="number" min="10" max="500" value="500"
-                style="width:90px; padding:6px 8px; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:var(--radius);" />
-              <button class="btn btn-sm" type="button" onclick="document.getElementById('sc-limit').value='100'">100</button>
-              <button class="btn btn-sm" type="button" onclick="document.getElementById('sc-limit').value='250'">250</button>
-              <button class="btn btn-sm" type="button" onclick="document.getElementById('sc-limit').value='500'">500</button>
+            <button class="btn btn-sm" type="button" onclick="loadAlbums()" title="Refresh album list">↻</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Filename prefix</div>
+            <div class="setting-desc">Optional filter for specific cameras.</div>
+          </div>
+          <div class="setting-control">
+            <input id="sc-prefix" class="setting-input" type="text" list="prefix-options" placeholder="Any"
+              style="width:240px;" />
+            <datalist id="prefix-options">
+              <option value="DSC">Sony / Nikon JPEG</option>
+              <option value="_DSC">Sony / Nikon RAW</option>
+              <option value="DSCF">Fujifilm</option>
+              <option value="IMG_">Apple iPhone / Canon</option>
+              <option value="MVI_">Canon</option>
+              <option value="_MG_">Canon AdobeRGB</option>
+              <option value="SAM_">Samsung</option>
+              <option value="20">Samsung / Pixel Date-Prefixed</option>
+              <option value="PXL_">Google Pixel</option>
+              <option value="P1">Panasonic / Olympus</option>
+              <option value="R0">Leica</option>
+              <option value="L1">Leica</option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Camera make / model</div>
+            <div class="setting-desc">Filter by camera brand or model from photo metadata.</div>
+          </div>
+          <div class="setting-control">
+            <input id="sc-camera" class="setting-input" type="text" list="camera-options" placeholder="Any"
+              style="width:240px;" />
+            <datalist id="camera-options">
+              <option value="Apple"></option>
+              <option value="Sony"></option>
+              <option value="Canon"></option>
+              <option value="Nikon"></option>
+              <option value="Fujifilm"></option>
+              <option value="Samsung"></option>
+              <option value="Google"></option>
+              <option value="Panasonic"></option>
+              <option value="Leica"></option>
+              <option value="Olympus"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Min file size (MB)</div>
+            <div class="setting-desc">Skip smaller images to focus on large high-resolution files first.</div>
+          </div>
+          <div class="setting-control">
+            <input id="sc-min-mb" class="setting-input" type="number" step="0.5" min="0" value="0"
+              style="width:100px; font-variant-numeric:tabular-nums;" />
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Scan order</div>
+            <div class="setting-desc">Which end of your library to scan first when using a batch limit.</div>
+          </div>
+          <div class="setting-control">
+            <input type="hidden" id="sc-order" value="newest" />
+            <div class="seg-control" data-target="sc-order" style="min-width:170px;">
+              <div class="seg-indicator"></div>
+              <button type="button" class="seg-btn active" data-val="newest" onclick="setSegmented('sc-order','newest')">Newest</button>
+              <button type="button" class="seg-btn" data-val="oldest" onclick="setSegmented('sc-order','oldest')">Oldest</button>
             </div>
-          </label>
+          </div>
         </div>
 
-        <div style="display:flex; gap:18px; align-items:center; flex-wrap:wrap; font-size:12px;">
-          <label style="display:flex; gap:6px; align-items:center; cursor:pointer;">
-            <input id="sc-orientation" type="checkbox" checked />
-            <span>Keep horizontal &amp; vertical separate</span>
-          </label>
-          <label style="display:flex; gap:6px; align-items:center; cursor:pointer;">
-            <input id="sc-shared" type="checkbox" />
-            <span>Include Shared Album photos (read-only)</span>
-          </label>
-          <label style="display:flex; gap:6px; align-items:center; cursor:pointer;">
-            <input id="sc-reviewed" type="checkbox" />
-            <span>Re-include already kept/skipped photos</span>
-          </label>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Photos per scan</div>
+            <div class="setting-desc">Maximum photos processed in each batch.</div>
+          </div>
+          <div class="setting-control">
+            <input type="hidden" id="sc-limit" value="500" />
+            <div class="seg-control" data-target="sc-limit">
+              <div class="seg-indicator"></div>
+              <button type="button" class="seg-btn" data-val="100" onclick="setSegmented('sc-limit','100')">100</button>
+              <button type="button" class="seg-btn" data-val="250" onclick="setSegmented('sc-limit','250')">250</button>
+              <button type="button" class="seg-btn active" data-val="500" onclick="setSegmented('sc-limit','500')">500</button>
+            </div>
+          </div>
         </div>
 
-        <div style="display:flex; gap:10px; align-items:center;">
-          <button id="btn-start-scan" class="btn btn-primary" type="button" onclick="startScan()">Scan</button>
-          <span id="scan-status-msg" style="color:var(--muted); font-size:12px;">Ready to scan.</span>
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Keep horizontal &amp; vertical separate</div>
+            <div class="setting-desc">Prevents landscape shots from being grouped with portrait shots of the same scene.</div>
+          </div>
+          <div class="setting-control">
+            <label class="setting-toggle" aria-label="Keep horizontal and vertical separate">
+              <input id="sc-orientation" type="checkbox" checked />
+              <span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Include Shared Album photos</div>
+            <div class="setting-desc">Shared and "Shared with You" items are read-only and usually cannot be deleted directly.</div>
+          </div>
+          <div class="setting-control">
+            <label class="setting-toggle" aria-label="Include Shared Album photos">
+              <input id="sc-shared" type="checkbox" />
+              <span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Re-include already reviewed photos</div>
+            <div class="setting-desc">Show photos you previously kept or skipped in new scans.</div>
+          </div>
+          <div class="setting-control">
+            <label class="setting-toggle" aria-label="Re-include already reviewed photos">
+              <input id="sc-reviewed" type="checkbox" />
+              <span></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row" style="background:var(--surface-2); flex-direction:column; align-items:stretch; gap:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+            <div id="scan-status-msg" class="setting-desc" style="margin-top:0; font-size:12px;">Ready to scan.</div>
+            <div class="setting-control">
+              <button id="btn-start-scan" class="btn btn-primary" type="button" onclick="startScan()">Scan</button>
+            </div>
+          </div>
+          <div id="scan-progress" class="scan-progress hidden">
+            <div class="scan-progress-bar"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -877,6 +1006,22 @@
 
         <div class="setting-row">
           <div class="setting-info">
+            <div class="setting-title">Max time between shots</div>
+            <div class="setting-desc">Photos taken further apart than this won't be grouped together.</div>
+          </div>
+          <div class="setting-control">
+            <input type="hidden" id="time-window-setting" value="120" />
+            <div class="seg-control" data-target="time-window-setting">
+              <div class="seg-indicator"></div>
+              <button type="button" class="seg-btn" data-val="15" onclick="setSegmented('time-window-setting','15')">15s</button>
+              <button type="button" class="seg-btn active" data-val="120" onclick="setSegmented('time-window-setting','120')">2m</button>
+              <button type="button" class="seg-btn" data-val="600" onclick="setSegmented('time-window-setting','600')">10m</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
             <div class="setting-title">Protect Favorited &amp; Edited photos</div>
             <div class="setting-desc">Always pre-select hearted or edited Apple Photos as keepers so they aren't accidentally marked to delete.</div>
           </div>
@@ -912,6 +1057,10 @@
           <div class="setting-control">
             <button type="button" class="btn btn-sm" style="color:var(--red);" onclick="quitKeeper()">Quit Keeper</button>
           </div>
+        </div>
+        <div style="padding:8px 16px; border-top:1px solid var(--border); font-size:11px; color:var(--muted); display:flex; justify-content:space-between;">
+          <span>Keeper</span>
+          <span id="app-version" style="font-variant-numeric:tabular-nums;">v—</span>
         </div>
       </div>
       <div class="settings-card">
@@ -1254,6 +1403,21 @@
           if ((topScore - p.score) <= margin) kept.add(p.uuid);
         }
       });
+
+      // Never suggest keeping EVERY photo — always suggest deleting at least the lowest-ranked one.
+      if (detail.photos.length >= 2 && kept.size >= detail.photos.length) {
+        for (let i = detail.photos.length - 1; i >= 1; i--) {
+          const p = detail.photos[i];
+          if (!(protectFavEdited && (p.is_favorite || p.has_edits))) {
+            kept.delete(p.uuid);
+            break;
+          }
+        }
+        // If every single photo is hearted/edited, still suggest the lowest-ranked one.
+        if (kept.size >= detail.photos.length) {
+          kept.delete(detail.photos[detail.photos.length - 1].uuid);
+        }
+      }
       return kept;
     }
 
@@ -1297,16 +1461,14 @@
       const autoMulti = document.getElementById("auto-multi-toggle")?.checked !== false;
       const strictness = document.getElementById("auto-multi-strictness")?.value || "balanced";
       const dinoStrictness = document.getElementById("dino-strictness")?.value || "balanced";
+      const timeWindow = document.getElementById("time-window-setting")?.value || "120";
       const protectFav = document.getElementById("protect-fav-edited")?.checked !== false;
       const theme = document.getElementById("theme-select")?.value || "system";
-      const thInput = document.getElementById("sc-threshold");
-      if (thInput && DINO_THRESHOLDS[dinoStrictness] !== undefined) {
-        thInput.value = DINO_THRESHOLDS[dinoStrictness].toFixed(2);
-      }
       try {
         localStorage.setItem("keeper_auto_multi", autoMulti ? "1" : "0");
         localStorage.setItem("keeper_auto_multi_strictness", strictness);
         localStorage.setItem("keeper_dino_strictness", dinoStrictness);
+        localStorage.setItem("keeper_time_window", timeWindow);
         localStorage.setItem("keeper_protect_fav_edited", protectFav ? "1" : "0");
         localStorage.setItem("keeper_theme", theme);
       } catch (_) {}
@@ -1390,6 +1552,9 @@
           const cfg = await cfgRes.json();
           const pathEl = document.getElementById("sc-path");
           if (pathEl && !pathEl.value) pathEl.value = cfg.default_library_path;
+          const verEl = document.getElementById("app-version");
+          if (verEl && cfg.version) verEl.textContent = `v${cfg.version}`;
+          loadAlbums();
         }
       } catch (_) {}
       await refreshStats();
@@ -1731,7 +1896,7 @@
       if (tab === "verify") loadVerification();
       else if (tab === "review") loadGroups();
       else if (tab === "prefs") { loadPreferences(); requestAnimationFrame(updateAllSegmented); }
-      else pollScanStatus();
+      else { pollScanStatus(); requestAnimationFrame(updateAllSegmented); }
     }
 
     function renderWeightCard(title, subtitle, weights, labels) {
@@ -1816,19 +1981,73 @@
       await loadPreferences();
     }
 
+    async function loadAlbums() {
+      const libPath = document.getElementById("sc-path")?.value.trim() || "";
+      const sel = document.getElementById("sc-album");
+      if (!sel) return;
+      const prev = sel.value;
+      try {
+        const res = await fetch(`/api/albums?library_path=${encodeURIComponent(libPath)}`);
+        const data = await res.json();
+        const opts = [
+          `<option value="">All Photos</option>`,
+          `<option value="Imports">Imports (Camera / External)</option>`,
+        ];
+        if (data.ok && Array.isArray(data.albums)) {
+          data.albums.forEach((a) => {
+            const safe = a.name.replace(/"/g, "&quot;");
+            opts.push(`<option value="${safe}">${a.name} (${a.count})</option>`);
+          });
+        }
+        sel.innerHTML = opts.join("");
+        if (prev) sel.value = prev;
+      } catch (_) {}
+    }
+
     function applyScanPreset(kind) {
-      if (kind === "mirrorless") {
-        document.getElementById("sc-prefix").value = "DSC";
-        document.getElementById("sc-min-mb").value = "2";
-        document.getElementById("sc-limit").value = "500";
-        document.getElementById("sc-bucket").value = "day";
-        document.getElementById("sc-window").value = "120";
-      } else if (kind === "all500") {
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.style.background = "";
+        b.style.color = "";
+        b.style.borderColor = "";
+      });
+      const activeBtn = document.getElementById(`preset-${kind}`);
+      if (activeBtn) {
+        activeBtn.style.background = "var(--active-tab-bg)";
+        activeBtn.style.color = "var(--active-tab-text)";
+        activeBtn.style.borderColor = "var(--active-tab-bg)";
+      }
+
+      if (kind === "recent500") {
         document.getElementById("sc-prefix").value = "";
         document.getElementById("sc-camera").value = "";
         document.getElementById("sc-album").value = "";
         document.getElementById("sc-min-mb").value = "0";
-        document.getElementById("sc-limit").value = "500";
+        setSegmented("sc-limit", "500");
+        setSegmented("time-window-setting", "120");
+        setSegmented("dino-strictness", "balanced");
+        showToast("Preset: Recent 500 · 2m window · Balanced grouping");
+      } else if (kind === "highres") {
+        document.getElementById("sc-prefix").value = "";
+        document.getElementById("sc-camera").value = "";
+        document.getElementById("sc-min-mb").value = "2";
+        setSegmented("sc-limit", "500");
+        setSegmented("time-window-setting", "120");
+        setSegmented("dino-strictness", "balanced");
+        showToast("Preset: High-Res (≥2 MB) · 2m window · Balanced grouping");
+      } else if (kind === "tight") {
+        document.getElementById("sc-prefix").value = "";
+        document.getElementById("sc-min-mb").value = "0";
+        setSegmented("sc-limit", "500");
+        setSegmented("time-window-setting", "15");
+        setSegmented("dino-strictness", "conservative");
+        showToast("Preset: Tight Bursts · 15s window · Conservative grouping");
+      } else if (kind === "shoot") {
+        document.getElementById("sc-prefix").value = "";
+        document.getElementById("sc-min-mb").value = "0";
+        setSegmented("sc-limit", "500");
+        setSegmented("time-window-setting", "600");
+        setSegmented("dino-strictness", "generous");
+        showToast("Preset: Photoshoot · 10m window · Generous grouping");
       }
     }
 
@@ -1841,21 +2060,34 @@
     }
 
     let _scanPollTimer = null;
+    let _wasScanning = false;
     async function pollScanStatus() {
       const res = await fetch("/api/scan/status");
       const st = await res.json();
       const msgEl = document.getElementById("scan-status-msg");
       const btn = document.getElementById("btn-start-scan");
-      msgEl.textContent = st.message || "Ready.";
+      const bar = document.getElementById("scan-progress");
+      msgEl.textContent = st.message || "Ready to scan.";
       btn.disabled = !!st.running;
+      if (bar) bar.classList.toggle("hidden", !st.running);
       if (st.running) {
+        _wasScanning = true;
         btn.textContent = "Scanning…";
         clearTimeout(_scanPollTimer);
-        _scanPollTimer = setTimeout(pollScanStatus, 1500);
+        _scanPollTimer = setTimeout(pollScanStatus, 1000);
       } else {
         btn.textContent = "Scan";
         if (st.phase === "done") {
           await refreshStats();
+          if (_wasScanning) {
+            _wasScanning = false;
+            showToast(st.message || "Scan complete!");
+            if (st.summary && st.summary.group_count > 0) {
+              switchTab("review");
+            }
+          }
+        } else if (st.phase === "error") {
+          _wasScanning = false;
         }
       }
     }
@@ -1868,9 +2100,9 @@
         prefix: document.getElementById("sc-prefix").value.trim() || null,
         camera: document.getElementById("sc-camera").value.trim() || null,
         min_size_mb: parseFloat(document.getElementById("sc-min-mb").value || "0"),
-        bucket_by: document.getElementById("sc-bucket").value,
-        time_window: parseFloat(document.getElementById("sc-window").value || "120"),
-        threshold: parseFloat(document.getElementById("sc-threshold").value || "0.87"),
+        bucket_by: "day",
+        time_window: parseFloat(document.getElementById("time-window-setting")?.value || "120"),
+        threshold: DINO_THRESHOLDS[document.getElementById("dino-strictness")?.value || "balanced"] ?? 0.87,
         limit: Math.min(500, Math.max(1, parseInt(limRaw || "500", 10))),
         sort_order: document.getElementById("sc-order").value,
         include_shared: document.getElementById("sc-shared").checked,
@@ -1883,6 +2115,11 @@
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      if (data.ok) {
+        _wasScanning = true;
+        const bar = document.getElementById("scan-progress");
+        if (bar) bar.classList.remove("hidden");
+      }
       showToast(data.message);
       pollScanStatus();
     }
@@ -1975,8 +2212,10 @@
         const savedDino = localStorage.getItem("keeper_dino_strictness");
         if (savedDino && DINO_THRESHOLDS[savedDino] !== undefined) {
           document.getElementById("dino-strictness").value = savedDino;
-          const thInput = document.getElementById("sc-threshold");
-          if (thInput) thInput.value = DINO_THRESHOLDS[savedDino].toFixed(2);
+        }
+        const savedWindow = localStorage.getItem("keeper_time_window");
+        if (savedWindow) {
+          document.getElementById("time-window-setting").value = savedWindow;
         }
         const savedProtect = localStorage.getItem("keeper_protect_fav_edited");
         if (savedProtect !== null) {
@@ -1994,11 +2233,14 @@
           const cfg = await cfgRes.json();
           const pathEl = document.getElementById("sc-path");
           if (pathEl && !pathEl.value) pathEl.value = cfg.default_library_path;
+          const verEl = document.getElementById("app-version");
+          if (verEl && cfg.version) verEl.textContent = `v${cfg.version}`;
+          loadAlbums();
         }
       } catch (_) {}
       await refreshStats();
-      await loadGroups();
-      requestAnimationFrame(moveTabIndicator);
+      switchTab("scan");
+      requestAnimationFrame(() => { moveTabIndicator(); updateAllSegmented(); });
     })();
     window.addEventListener("resize", () => { moveTabIndicator(); updateAllSegmented(); });
   </script>

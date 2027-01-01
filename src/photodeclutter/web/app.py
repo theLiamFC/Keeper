@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, Response
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
+from photodeclutter import __version__
 from photodeclutter.actions import DEFAULT_STAGING_ALBUM, delete_verified_photos, sync_staging_album
 from photodeclutter.adapters import open_library
 from photodeclutter.config import AppConfig
@@ -92,7 +93,7 @@ def create_app(
         else resolved_db.parent / "lifetime_stats.json"
     )
     resolved_prefs = resolved_db.parent / "learned_preferences.json"
-    app = FastAPI(title="Keeper", version="0.4.0")
+    app = FastAPI(title="Keeper", version=__version__)
     scan_lock = threading.Lock()
     scan_state: dict[str, Any] = {
         "running": False,
@@ -125,9 +126,33 @@ def create_app(
     @app.get("/api/config")
     def api_config() -> dict[str, Any]:
         return {
+            "version": __version__,
             "default_library_path": str(Path.home() / "Pictures" / "Photos Library.photoslibrary"),
             "data_dir": str(resolved_db.parent),
         }
+
+    @app.get("/api/albums")
+    def api_albums(library_path: str = Query(default="")) -> dict[str, Any]:
+        target = Path(library_path).expanduser() if library_path else (Path.home() / "Pictures" / "Photos Library.photoslibrary")
+        if not target.exists():
+            return {"ok": False, "albums": [], "message": "Library not found."}
+        try:
+            import osxphotos
+
+            db = osxphotos.PhotosDB(str(target))
+            # Count images per user album
+            counts: dict[str, int] = {}
+            for name in db.albums:
+                if name:
+                    counts[str(name)] = len(db.photos(albums=[name], images=True, movies=False))
+            albums = [
+                {"name": name, "count": cnt}
+                for name, cnt in sorted(counts.items(), key=lambda kv: kv[0].lower())
+                if cnt > 0
+            ]
+            return {"ok": True, "albums": albums}
+        except Exception as exc:
+            return {"ok": False, "albums": [], "message": str(exc)}
 
     @app.post("/api/quit")
     def api_quit() -> dict[str, Any]:
@@ -244,6 +269,10 @@ def create_app(
                     freed_bytes = sum((p.file_size or 0) for p in photos)
                 store.mark_staged_deleted(confirmed_pair_ids)
                 record_lifetime_deletion(len(confirmed_pair_ids), freed_bytes, path=resolved_lifetime)
+                try:
+                    train_preferences_from_db(resolved_db, prefs_path=resolved_prefs)
+                except Exception:
+                    pass
             else:
                 freed_bytes = 0
             return {
