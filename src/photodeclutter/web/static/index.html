@@ -108,12 +108,12 @@
       --red-text: #f9f3f3;
     }
     * { box-sizing: border-box; }
-    button, input, select, textarea { font-family: inherit; }
+    button, input, select, textarea { font-family: "Helvetica Neue", Arial, sans-serif; }
     body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "SF Pro Text", sans-serif;
+      font-family: "Helvetica Neue", "SF Pro Text", Arial, sans-serif;
       font-size: 13px;
       -webkit-font-smoothing: antialiased;
     }
@@ -615,7 +615,7 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      font-family: inherit;
+      font-family: "Helvetica Neue", Arial, sans-serif;
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
@@ -777,8 +777,8 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 84px;
-      height: 84px;
+      width: 126px;
+      height: 126px;
       border: 2.5px solid var(--green);
       border-radius: 3px;
       pointer-events: none;
@@ -816,6 +816,13 @@
       <div class="toolbar">
         <div id="group-meta">Loading groups…</div>
         <div class="toolbar-group">
+          <input type="hidden" id="review-type-filter" value="all" />
+          <div class="seg-control" data-target="review-type-filter" style="min-width:220px;">
+            <div class="seg-indicator"></div>
+            <button type="button" class="seg-btn active" data-val="all" onclick="setReviewTypeFilter('all')">All</button>
+            <button type="button" class="seg-btn" data-val="portrait" onclick="setReviewTypeFilter('portrait')">Portraits</button>
+            <button type="button" class="seg-btn" data-val="non_portrait" onclick="setReviewTypeFilter('non_portrait')">Other</button>
+          </div>
           <label class="slider-wrap" title="Adjust preview tile size">
             <span>Size</span>
             <input id="size-slider" type="range" min="180" max="720" step="10" value="340" oninput="setPreviewSize(this.value)" />
@@ -860,14 +867,8 @@
 
     <section id="view-scan">
       <div id="scan-form-card" class="settings-card">
-        <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div class="settings-head">
           <span>Scan Library</span>
-          <div id="group-presets-bar" style="display:flex; gap:6px; flex-wrap:wrap; text-transform:none; letter-spacing:0;">
-            <button id="preset-recent500" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('recent500')">Recent 500</button>
-            <button id="preset-highres" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('highres')">High-Res (≥2 MB)</button>
-            <button id="preset-tight" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('tight')">Tight Bursts (15s)</button>
-            <button id="preset-shoot" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('shoot')">Photoshoot (10m)</button>
-          </div>
         </div>
 
         <div class="setting-row">
@@ -903,7 +904,7 @@
             <div class="setting-desc">Limit the scan to a specific Apple Photos album or camera imports.</div>
           </div>
           <div class="setting-control" style="gap:6px;">
-            <select id="sc-album" class="setting-select" style="width:210px;">
+            <select id="sc-album" class="setting-select" style="width:260px;" onchange="refreshLibraryProgress()">
               <option value="">All Photos</option>
               <option value="Imports">Imports (Camera / External)</option>
             </select>
@@ -913,60 +914,17 @@
 
         <div class="setting-row groups-only">
           <div class="setting-info">
-            <div class="setting-title">Filename prefix</div>
-            <div class="setting-desc">Optional filter for specific cameras.</div>
+            <div class="setting-title">Max time between shots</div>
+            <div class="setting-desc">Photos taken further apart than this won't be grouped together.</div>
           </div>
           <div class="setting-control">
-            <input id="sc-prefix" class="setting-input" type="text" list="prefix-options" placeholder="Any"
-              style="width:240px;" />
-            <datalist id="prefix-options">
-              <option value="DSC">Sony / Nikon JPEG</option>
-              <option value="_DSC">Sony / Nikon RAW</option>
-              <option value="DSCF">Fujifilm</option>
-              <option value="IMG_">Apple iPhone / Canon</option>
-              <option value="MVI_">Canon</option>
-              <option value="_MG_">Canon AdobeRGB</option>
-              <option value="SAM_">Samsung</option>
-              <option value="20">Samsung / Pixel Date-Prefixed</option>
-              <option value="PXL_">Google Pixel</option>
-              <option value="P1">Panasonic / Olympus</option>
-              <option value="R0">Leica</option>
-              <option value="L1">Leica</option>
-            </datalist>
-          </div>
-        </div>
-
-        <div class="setting-row groups-only">
-          <div class="setting-info">
-            <div class="setting-title">Camera make / model</div>
-            <div class="setting-desc">Filter by camera brand or model from photo metadata.</div>
-          </div>
-          <div class="setting-control">
-            <input id="sc-camera" class="setting-input" type="text" list="camera-options" placeholder="Any"
-              style="width:240px;" />
-            <datalist id="camera-options">
-              <option value="Apple"></option>
-              <option value="Sony"></option>
-              <option value="Canon"></option>
-              <option value="Nikon"></option>
-              <option value="Fujifilm"></option>
-              <option value="Samsung"></option>
-              <option value="Google"></option>
-              <option value="Panasonic"></option>
-              <option value="Leica"></option>
-              <option value="Olympus"></option>
-            </datalist>
-          </div>
-        </div>
-
-        <div class="setting-row groups-only">
-          <div class="setting-info">
-            <div class="setting-title">Min file size (MB)</div>
-            <div class="setting-desc">Skip smaller images to focus on large high-resolution files first.</div>
-          </div>
-          <div class="setting-control">
-            <input id="sc-min-mb" class="setting-input" type="number" step="0.5" min="0" value="0"
-              style="width:100px; font-variant-numeric:tabular-nums;" />
+            <input type="hidden" id="time-window-setting" value="120" />
+            <div class="seg-control" data-target="time-window-setting" style="min-width:190px;">
+              <div class="seg-indicator"></div>
+              <button type="button" class="seg-btn" data-val="15" onclick="setSegmented('time-window-setting','15')">15s</button>
+              <button type="button" class="seg-btn active" data-val="120" onclick="setSegmented('time-window-setting','120')">2m</button>
+              <button type="button" class="seg-btn" data-val="600" onclick="setSegmented('time-window-setting','600')">10m</button>
+            </div>
           </div>
         </div>
 
@@ -1001,46 +959,125 @@
           </div>
         </div>
 
-        <div class="setting-row groups-only">
+        <div class="setting-row" style="cursor:pointer;" onclick="toggleAdvancedScanFilters()">
           <div class="setting-info">
-            <div class="setting-title">Keep horizontal &amp; vertical separate</div>
-            <div class="setting-desc">Prevents landscape shots from being grouped with portrait shots of the same scene.</div>
+            <div class="setting-title" style="color:var(--muted);">Advanced filters</div>
           </div>
           <div class="setting-control">
-            <label class="setting-toggle" aria-label="Keep horizontal and vertical separate">
-              <input id="sc-orientation" type="checkbox" checked />
-              <span></span>
-            </label>
+            <button id="adv-toggle-btn" class="btn btn-sm" type="button" onclick="event.stopPropagation(); toggleAdvancedScanFilters()">Show ▾</button>
           </div>
         </div>
 
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-title">Include Shared Album photos</div>
-            <div class="setting-desc">Shared and "Shared with You" items are read-only and usually cannot be deleted directly.</div>
+        <div id="advanced-scan-filters" class="hidden">
+          <div class="setting-row groups-only">
+            <div class="setting-info">
+              <div class="setting-title">Filename prefix</div>
+              <div class="setting-desc">Optional filter for specific cameras.</div>
+            </div>
+            <div class="setting-control">
+              <input id="sc-prefix" class="setting-input" type="text" list="prefix-options" placeholder="Any"
+                style="width:240px;" />
+              <datalist id="prefix-options">
+                <option value="DSC">Sony / Nikon JPEG</option>
+                <option value="_DSC">Sony / Nikon RAW</option>
+                <option value="DSCF">Fujifilm</option>
+                <option value="IMG_">Apple iPhone / Canon</option>
+                <option value="MVI_">Canon</option>
+                <option value="_MG_">Canon AdobeRGB</option>
+                <option value="SAM_">Samsung</option>
+                <option value="20">Samsung / Pixel Date-Prefixed</option>
+                <option value="PXL_">Google Pixel</option>
+                <option value="P1">Panasonic / Olympus</option>
+                <option value="R0">Leica</option>
+                <option value="L1">Leica</option>
+              </datalist>
+            </div>
           </div>
-          <div class="setting-control">
-            <label class="setting-toggle" aria-label="Include Shared Album photos">
-              <input id="sc-shared" type="checkbox" />
-              <span></span>
-            </label>
-          </div>
-        </div>
 
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-title">Re-include already reviewed photos</div>
-            <div class="setting-desc">Show photos you previously kept or skipped in new scans.</div>
+          <div class="setting-row groups-only">
+            <div class="setting-info">
+              <div class="setting-title">Camera make / model</div>
+              <div class="setting-desc">Filter by camera brand or model from photo metadata.</div>
+            </div>
+            <div class="setting-control">
+              <input id="sc-camera" class="setting-input" type="text" list="camera-options" placeholder="Any"
+                style="width:240px;" />
+              <datalist id="camera-options">
+                <option value="Apple"></option>
+                <option value="Sony"></option>
+                <option value="Canon"></option>
+                <option value="Nikon"></option>
+                <option value="Fujifilm"></option>
+                <option value="Samsung"></option>
+                <option value="Google"></option>
+                <option value="Panasonic"></option>
+                <option value="Leica"></option>
+                <option value="Olympus"></option>
+              </datalist>
+            </div>
           </div>
-          <div class="setting-control">
-            <label class="setting-toggle" aria-label="Re-include already reviewed photos">
-              <input id="sc-reviewed" type="checkbox" />
-              <span></span>
-            </label>
+
+          <div class="setting-row groups-only">
+            <div class="setting-info">
+              <div class="setting-title">Min file size (MB)</div>
+              <div class="setting-desc">Skip smaller images to focus on large high-resolution files first.</div>
+            </div>
+            <div class="setting-control">
+              <input id="sc-min-mb" class="setting-input" type="number" step="0.5" min="0" value="0"
+                style="width:100px; font-variant-numeric:tabular-nums;" />
+            </div>
+          </div>
+
+          <div class="setting-row groups-only">
+            <div class="setting-info">
+              <div class="setting-title">Keep horizontal &amp; vertical separate</div>
+              <div class="setting-desc">Prevents landscape shots from being grouped with portrait shots of the same scene.</div>
+            </div>
+            <div class="setting-control">
+              <label class="setting-toggle" aria-label="Keep horizontal and vertical separate">
+                <input id="sc-orientation" type="checkbox" checked />
+                <span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-title">Include Shared Album photos</div>
+              <div class="setting-desc">Shared and "Shared with You" items are read-only and usually cannot be deleted directly.</div>
+            </div>
+            <div class="setting-control">
+              <label class="setting-toggle" aria-label="Include Shared Album photos">
+                <input id="sc-shared" type="checkbox" onchange="loadAlbums(); refreshLibraryProgress();" />
+                <span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-title">Re-include already reviewed photos</div>
+              <div class="setting-desc">Show photos you previously kept or skipped in new scans.</div>
+            </div>
+            <div class="setting-control">
+              <label class="setting-toggle" aria-label="Re-include already reviewed photos">
+                <input id="sc-reviewed" type="checkbox" />
+                <span></span>
+              </label>
+            </div>
           </div>
         </div>
 
         <div class="setting-row" style="background:var(--surface-2); flex-direction:column; align-items:stretch; gap:8px;">
+          <div id="lib-progress-row" style="display:flex; flex-direction:column; gap:5px; padding-bottom:6px; border-bottom:1px solid var(--border);">
+            <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted);">
+              <span id="lib-progress-label">Library scan progress</span>
+              <span id="lib-progress-text" style="font-variant-numeric:tabular-nums;">—</span>
+            </div>
+            <div style="width:100%; height:4px; background:var(--border); border-radius:1px; overflow:hidden;">
+              <div id="lib-progress-bar" style="width:0%; height:100%; background:var(--green); transition:width 0.3s ease;"></div>
+            </div>
+          </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
             <div id="scan-status-msg" class="setting-desc" style="margin-top:0; font-size:12px;">Ready to scan.</div>
             <div class="setting-control">
@@ -1055,7 +1092,7 @@
 
       <div id="scan-anim-card" class="scan-sheet-card hidden">
         <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center;">
-          <span>Scanning Contact Sheet</span>
+          <span>Scanning</span>
           <span style="font-size:11px; font-weight:500; color:var(--muted); text-transform:none; letter-spacing:0;">Analyzing photos locally…</span>
         </div>
         <div class="scan-sheet-viewport" id="scan-sheet-viewport">
@@ -1067,6 +1104,10 @@
             <div class="scan-progress-bar"></div>
           </div>
         </div>
+      </div>
+
+      <div style="max-width:960px; display:flex; justify-content:flex-end; align-items:center; padding:6px 2px 14px;">
+        <button type="button" class="btn btn-sm" onclick="openHelp()">Help</button>
       </div>
     </section>
 
@@ -1115,22 +1156,6 @@
               <button type="button" class="seg-btn" data-val="conservative" onclick="setSegmented('dino-strictness','conservative')">Conservative</button>
               <button type="button" class="seg-btn active" data-val="balanced" onclick="setSegmented('dino-strictness','balanced')">Balanced</button>
               <button type="button" class="seg-btn" data-val="generous" onclick="setSegmented('dino-strictness','generous')">Generous</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-title">Max time between shots</div>
-            <div class="setting-desc">Photos taken further apart than this won't be grouped together.</div>
-          </div>
-          <div class="setting-control">
-            <input type="hidden" id="time-window-setting" value="120" />
-            <div class="seg-control" data-target="time-window-setting">
-              <div class="seg-indicator"></div>
-              <button type="button" class="seg-btn" data-val="15" onclick="setSegmented('time-window-setting','15')">15s</button>
-              <button type="button" class="seg-btn active" data-val="120" onclick="setSegmented('time-window-setting','120')">2m</button>
-              <button type="button" class="seg-btn" data-val="600" onclick="setSegmented('time-window-setting','600')">10m</button>
             </div>
           </div>
         </div>
@@ -1190,14 +1215,17 @@
       </div>
 
       <div style="max-width:960px; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 2px 14px; font-size:11px; color:var(--muted);">
-        <span>Keeper · <span id="app-version" style="font-variant-numeric:tabular-nums;">v—</span></span>
-        <button type="button" class="btn btn-sm" onclick="openAbout()">About Keeper</button>
+        <span>Keeper · <span id="app-version" style="font-variant-numeric:tabular-nums;">v—</span> &nbsp;<span id="update-status"></span></span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-sm" onclick="checkForUpdates()">Check for Updates</button>
+          <button type="button" class="btn btn-sm" onclick="openAbout()">About Keeper</button>
+        </div>
       </div>
     </section>
   </main>
 
   <footer id="verify-footer" class="sticky-footer hidden">
-    <div id="footer-summary">0 photo(s) queued for final verification</div>
+    <div id="footer-summary">0 photos queued for final verification</div>
     <div style="display:flex; gap:8px;">
       <button id="btn-commit-delete" class="btn btn-danger" onclick="commitDelete()">Delete Verified → Recently Deleted</button>
     </div>
@@ -1221,6 +1249,59 @@
     </div>
     <div class="lightbox-stage">
       <img id="lb-img" src="" alt="" />
+    </div>
+  </div>
+
+  <!-- Scan Help / Welcome Modal -->
+  <div id="help-modal" class="hidden" onclick="if(event.target === this) closeHelp();"
+       style="position:fixed; inset:0; z-index:55; background:rgba(0,0,0,0.62); display:flex; align-items:center; justify-content:center; padding:20px;">
+    <div style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:var(--radius); max-width:640px; width:100%; max-height:86vh; overflow-y:auto;">
+      <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>Welcome to Keeper</span>
+        <button type="button" class="btn btn-sm" onclick="closeHelp()">Close</button>
+      </div>
+      <div style="padding:18px 20px; font-size:13px; line-height:1.58; display:flex; flex-direction:column; gap:16px;">
+        <div>
+          <strong style="display:block; margin-bottom:6px;">How Keeper works</strong>
+          <div style="color:var(--muted); display:flex; flex-direction:column; gap:6px;">
+            <div><strong>1. Scan</strong> — Keeper analyzes a batch of photos locally on your Mac to group look-alikes or spot junk.</div>
+            <div><strong>2. Review</strong> — Pick which photos to keep and which to remove in each group. Keeper pre-selects its best suggestions so you can move quickly.</div>
+            <div><strong>3. Verify</strong> — Double-check everything marked for deletion side-by-side with its keeper, then send confirmed deletes to Apple Photos' <strong>Recently Deleted</strong> (recoverable for 30 days).</div>
+          </div>
+        </div>
+
+        <div>
+          <strong style="display:block; margin-bottom:4px;">What Scan does</strong>
+          <div style="color:var(--muted);">
+            <strong>Groups mode</strong> finds bursts, near-duplicates, and multiple takes from the same moment so you can keep the best shot(s). <strong>Junk mode</strong> finds screenshots, receipts, documents, and clutter where you likely want to remove most or all items. Nothing is deleted during a scan.
+          </div>
+        </div>
+
+        <div>
+          <strong style="display:block; margin-bottom:6px;">Most important filters</strong>
+          <div style="color:var(--muted); display:flex; flex-direction:column; gap:5px;">
+            <div>• <strong>Album</strong> — Focus on one Apple Photos album or <em>Imports</em> instead of your entire library.</div>
+            <div>• <strong>Max time between shots</strong> — Use <strong>15s</strong> for tight bursts, <strong>2m</strong> for everyday shooting, or <strong>10m</strong> for longer photoshoots.</div>
+            <div>• <strong>Scan order</strong> — Start from your <strong>Newest</strong> or <strong>Oldest</strong> photos.</div>
+            <div>• <strong>Photos per scan</strong> — How many unreviewed photos to process per batch. If a batch has no groups, Keeper automatically advances to the next one.</div>
+            <div>• <strong>Advanced filters</strong> — Optional filters for filename prefix, camera make/model, minimum file size, orientation, shared albums, and re-scanning reviewed photos.</div>
+          </div>
+        </div>
+
+        <div>
+          <strong style="display:block; margin-bottom:6px;">What Keeper can &amp; can't scan or delete</strong>
+          <div style="color:var(--muted); display:flex; flex-direction:column; gap:5px;">
+            <div>• <strong>Can scan &amp; delete:</strong> Photos in your personal Apple Photos library, <strong>iCloud Photos</strong>, and <strong>iCloud Shared Library</strong> (family/partner shared library).</div>
+            <div>• <strong>Skipped by default:</strong> <strong>Shared Album</strong> copies (classic invite albums), <strong>Shared with You</strong> items from Messages, plus <strong>Hidden</strong> and <strong>Recently Deleted</strong> photos.</div>
+            <div>• <strong>Why?</strong> When you add a photo to a classic Shared Album—even one you took yourself—Apple creates a separate copy that third-party apps aren't allowed to delete. Your original copy in your main library can still be scanned and deleted normally.</div>
+          </div>
+        </div>
+
+        <div style="padding-top:12px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:12px;">
+          <span style="font-size:11px; color:var(--muted);">100% local · Open this guide anytime with the Help button.</span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="closeHelp()">Got it</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1313,6 +1394,10 @@
       if (!b || b <= 0) return "0 MB";
       const mb = b / (1024 * 1024);
       return mb >= 1024 ? (mb / 1024).toFixed(2) + " GB" : mb.toFixed(1) + " MB";
+    }
+
+    function plural(n, word, pluralForm = null) {
+      return `${n} ${n === 1 ? word : (pluralForm || word + "s")}`;
     }
 
     function fmtMonthYear(iso) {
@@ -1433,14 +1518,27 @@
       stagedBadge.className = `tab-badge ${s.staged_rejects > 0 ? "has-staged" : "zero"}`;
       moveTabIndicator();
       document.getElementById("footer-summary").textContent =
-        `${s.staged_rejects} photo(s) (${fmtBytes(s.staged_bytes)}) queued for final verification`;
+        `${plural(s.staged_rejects, "photo")} (${fmtBytes(s.staged_bytes)}) queued for final verification`;
     }
 
     async function loadGroups() {
       const res = await fetch("/api/groups?status=pending");
-      state.groups = await res.json();
+      const allPending = await res.json();
+      const filterType = document.getElementById("review-type-filter")?.value || "all";
+      state.groups = filterType === "all"
+        ? allPending
+        : allPending.filter(g => g.photo_type === filterType);
       state.currentIndex = Math.min(state.currentIndex, Math.max(0, state.groups.length - 1));
       await renderCurrentGroup();
+      requestAnimationFrame(updateAllSegmented);
+    }
+
+    function setReviewTypeFilter(type) {
+      const el = document.getElementById("review-type-filter");
+      if (el) el.value = type;
+      state.currentIndex = 0;
+      updateAllSegmented();
+      loadGroups();
     }
 
     async function renderCurrentGroup() {
@@ -1676,6 +1774,21 @@
         localStorage.setItem("keeper_protect_fav_edited", protectFav ? "1" : "0");
         localStorage.setItem("keeper_theme", theme);
       } catch (_) {}
+      // Persist to data/settings.json so settings survive port changes
+      fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          auto_multi: autoMulti,
+          auto_multi_strictness: strictness,
+          dino_strictness: dinoStrictness,
+          time_window: timeWindow,
+          protect_fav_edited: protectFav,
+          theme,
+          preview_size: parseInt(document.getElementById("size-slider")?.value || "340", 10),
+          seen_welcome: Boolean(window._seenWelcome),
+        }),
+      }).catch(() => {});
       applyThemeSetting(theme);
       if (state.currentDetail) {
         state.keepers = computeInitialKeepers(state.currentDetail);
@@ -1773,7 +1886,7 @@
         body: JSON.stringify({ winner_uuids: allUuids, reject_uuids: [] }),
       });
       if (res.ok) {
-        showToast(`Kept all ${allUuids.length} photo(s).`);
+        showToast(`Kept all ${plural(allUuids.length, "photo")}.`);
         await refreshStats();
         await loadGroups();
       }
@@ -1789,7 +1902,7 @@
         body: JSON.stringify({ winner_uuids: [], reject_uuids: allUuids, reason_tag: "AllBad" }),
       });
       if (res.ok) {
-        showToast(`Staged all ${allUuids.length} photo(s) for Final Verification.`);
+        showToast(`Staged all ${plural(allUuids.length, "photo")} for Final Verification.`);
         await refreshStats();
         await loadGroups();
       }
@@ -1800,17 +1913,6 @@
       if (!detail) return;
       await fetch(`/api/groups/${detail.group_id}/skip`, { method: "POST" });
       showToast("Skipped group.");
-      try {
-        const cfgRes = await fetch("/api/config");
-        if (cfgRes.ok) {
-          const cfg = await cfgRes.json();
-          const pathEl = document.getElementById("sc-path");
-          if (pathEl && !pathEl.value) pathEl.value = cfg.default_library_path;
-          const verEl = document.getElementById("app-version");
-          if (verEl && cfg.version) verEl.textContent = `v${cfg.version}`;
-          loadAlbums();
-        }
-      } catch (_) {}
       await refreshStats();
       await loadGroups();
     }
@@ -2077,14 +2179,14 @@
       if (!count) { showToast("No staged photos to delete."); return; }
       const batchBytes = state.stagedPairs.reduce((sum, p) => sum + ((p.reject && p.reject.file_size) || 0), 0);
       const ok = confirm(
-        `Move ${count} verified photo(s) (~${fmtBytes(batchBytes)}) to Photos.app "Recently Deleted" (30-day recovery window)?`
+        `Move ${plural(count, "verified photo")} (~${fmtBytes(batchBytes)}) to Photos.app "Recently Deleted" (30-day recovery window)?`
       );
       if (!ok) return;
 
       const btn = document.getElementById("btn-commit-delete");
       const origLabel = btn.textContent;
       btn.disabled = true;
-      btn.textContent = `Deleting ${count} photo(s)…`;
+      btn.textContent = `Deleting ${plural(count, "photo")}…`;
 
       try {
         const res = await fetch("/api/staging/commit-delete", {
@@ -2100,11 +2202,11 @@
           const totalSaved = data.stats ? fmtBytes(data.stats.lifetime_deleted_bytes ?? data.stats.deleted_bytes) : fmtBytes(batchBytes);
           showVerifyBanner(
             "ok",
-            `<strong>Deleted ${data.count} photo(s) — freed ${fmtBytes(batchBytes)}.</strong> ` +
+            `<strong>Deleted ${plural(data.count, "photo")} — freed ${fmtBytes(batchBytes)}.</strong> ` +
             `Moved to Photos.app <em>Recently Deleted</em> (30-day undo). Total saved so far: <strong>${totalSaved}</strong>. ` +
             `<button class="btn btn-sm" style="margin-left:10px;" onclick="switchTab('review')">Back to Review Groups</button>`
           );
-          showToast(`Deleted ${data.count} photo(s) — freed ${fmtBytes(batchBytes)}.`);
+          showToast(`Deleted ${plural(data.count, "photo")} — freed ${fmtBytes(batchBytes)}.`);
         } else {
           showVerifyBanner(
             "err",
@@ -2144,7 +2246,7 @@
       if (tab === "verify") loadVerification();
       else if (tab === "review") loadGroups();
       else if (tab === "prefs") { loadPreferences(); requestAnimationFrame(updateAllSegmented); }
-      else { pollScanStatus(); requestAnimationFrame(updateAllSegmented); }
+      else { pollScanStatus(); refreshLibraryProgress(); loadAlbums(); requestAnimationFrame(updateAllSegmented); }
     }
 
     function renderWeightCard(title, subtitle, weights, labels, confMap = null) {
@@ -2189,7 +2291,7 @@
       const content = document.getElementById("prefs-content");
       const p = data.preferences;
       if (!p) {
-        summary.innerHTML = `<strong>${data.logged_decisions}</strong> decision(s) logged (no raw photos stored). Click <strong>Retrain Now</strong> to learn your taste!`;
+        summary.innerHTML = `<strong>${plural(data.logged_decisions, "decision")}</strong> logged (no raw photos stored). Click <strong>Retrain Now</strong> to learn your taste!`;
         content.innerHTML =
           renderWeightCard("Default Universal Weights", "Used for all photos until trained", data.default_universal, data.labels) +
           renderWeightCard("Default Portrait Weights", "Used only when faces are detected", data.default_portrait, data.labels);
@@ -2208,6 +2310,76 @@
       const data = await res.json();
       showToast(data.message);
       await loadPreferences();
+    }
+
+    async function refreshLibraryProgress() {
+      const libPath = document.getElementById("sc-path")?.value.trim() || "";
+      const album = document.getElementById("sc-album")?.value.trim() || "";
+      const includeShared = Boolean(document.getElementById("sc-shared")?.checked);
+      const labelEl = document.getElementById("lib-progress-label");
+      const textEl = document.getElementById("lib-progress-text");
+      const barEl = document.getElementById("lib-progress-bar");
+      if (labelEl) {
+        if (!album) {
+          labelEl.textContent = "Library scan progress";
+        } else if (album.toLowerCase() === "imports" || album.toLowerCase() === "import") {
+          labelEl.textContent = "Imports scan progress";
+        } else {
+          labelEl.textContent = `${album} scan progress`;
+        }
+      }
+      if (!textEl || !barEl) return;
+      try {
+        const res = await fetch(
+          `/api/scan/progress?library_path=${encodeURIComponent(libPath)}&album=${encodeURIComponent(album)}&include_shared=${includeShared}`
+        );
+        const data = await res.json();
+        if (data.ok) {
+          textEl.textContent = `${data.scanned.toLocaleString()} / ${data.total.toLocaleString()} scanned (${data.percent}%)`;
+          barEl.style.width = `${Math.min(100, Math.max(0, data.percent))}%`;
+        } else {
+          textEl.textContent = "—";
+          barEl.style.width = "0%";
+        }
+      } catch (_) {
+        textEl.textContent = "—";
+      }
+    }
+
+    async function checkForUpdates() {
+      const el = document.getElementById("update-status");
+      if (el) el.textContent = "Checking…";
+      try {
+        const res = await fetch("/api/update-check");
+        const data = await res.json();
+        if (!data.ok) {
+          if (el) el.textContent = "Could not reach GitHub.";
+          return;
+        }
+        if (data.update_available) {
+          if (el) {
+            el.innerHTML = `<a href="${data.download_url}" target="_blank" rel="noopener" style="color:var(--green-stat); font-weight:600;">Update available (v${data.latest})</a>`;
+          }
+          showToast(`Keeper v${data.latest} is available!`);
+        } else {
+          if (el) el.textContent = "Up to date";
+        }
+      } catch (_) {
+        if (el) el.textContent = "Could not check updates.";
+      }
+    }
+
+    function openHelp() {
+      document.getElementById("help-modal").classList.remove("hidden");
+    }
+
+    function closeHelp() {
+      document.getElementById("help-modal").classList.add("hidden");
+      if (!window._seenWelcome) {
+        window._seenWelcome = true;
+        try { localStorage.setItem("keeper_seen_welcome", "1"); } catch (_) {}
+        saveSettings();
+      }
     }
 
     function openAbout() {
@@ -2245,11 +2417,12 @@
 
     async function loadAlbums() {
       const libPath = document.getElementById("sc-path")?.value.trim() || "";
+      const includeShared = Boolean(document.getElementById("sc-shared")?.checked);
       const sel = document.getElementById("sc-album");
       if (!sel) return;
       const prev = sel.value;
       try {
-        const res = await fetch(`/api/albums?library_path=${encodeURIComponent(libPath)}`);
+        const res = await fetch(`/api/albums?library_path=${encodeURIComponent(libPath)}&include_shared=${includeShared}`);
         const data = await res.json();
         const opts = [
           `<option value="">All Photos</option>`,
@@ -2258,12 +2431,27 @@
         if (data.ok && Array.isArray(data.albums)) {
           data.albums.forEach((a) => {
             const safe = a.name.replace(/"/g, "&quot;");
-            opts.push(`<option value="${safe}">${a.name} (${a.count})</option>`);
+            let meta = `${a.count}`;
+            if (typeof a.scanned === "number" && a.scanned > 0) {
+              meta = a.scanned >= a.count
+                ? `${a.count} · Done`
+                : `${a.count} · ${Math.round(a.percent ?? (a.scanned / a.count) * 100)}%`;
+            }
+            opts.push(`<option value="${safe}">${a.name} (${meta})</option>`);
           });
         }
         sel.innerHTML = opts.join("");
         if (prev) sel.value = prev;
       } catch (_) {}
+    }
+
+    function toggleAdvancedScanFilters() {
+      const box = document.getElementById("advanced-scan-filters");
+      const btn = document.getElementById("adv-toggle-btn");
+      if (!box) return;
+      const nowHidden = box.classList.toggle("hidden");
+      if (btn) btn.textContent = nowHidden ? "Show ▾" : "Hide ▴";
+      requestAnimationFrame(updateAllSegmented);
     }
 
     function setScanMode(mode) {
@@ -2272,8 +2460,6 @@
       document.querySelectorAll(".groups-only").forEach((el) => {
         el.classList.toggle("hidden", isJunk);
       });
-      const presets = document.getElementById("group-presets-bar");
-      if (presets) presets.classList.toggle("hidden", isJunk);
       if (isJunk) {
         const msg = document.getElementById("scan-status-msg");
         if (msg) msg.textContent = "Finds all screenshots plus receipts, documents, and clutter.";
@@ -2283,58 +2469,13 @@
       }
     }
 
-    function applyScanPreset(kind) {
-      document.querySelectorAll(".preset-btn").forEach((b) => {
-        b.style.background = "";
-        b.style.color = "";
-        b.style.borderColor = "";
-      });
-      const activeBtn = document.getElementById(`preset-${kind}`);
-      if (activeBtn) {
-        activeBtn.style.background = "var(--active-tab-bg)";
-        activeBtn.style.color = "var(--active-tab-text)";
-        activeBtn.style.borderColor = "var(--active-tab-bg)";
-      }
-
-      if (kind === "recent500") {
-        document.getElementById("sc-prefix").value = "";
-        document.getElementById("sc-camera").value = "";
-        document.getElementById("sc-album").value = "";
-        document.getElementById("sc-min-mb").value = "0";
-        setSegmented("sc-limit", "500");
-        setSegmented("time-window-setting", "120");
-        setSegmented("dino-strictness", "balanced");
-        showToast("Preset: Recent 500 · 2m window · Balanced grouping");
-      } else if (kind === "highres") {
-        document.getElementById("sc-prefix").value = "";
-        document.getElementById("sc-camera").value = "";
-        document.getElementById("sc-min-mb").value = "2";
-        setSegmented("sc-limit", "500");
-        setSegmented("time-window-setting", "120");
-        setSegmented("dino-strictness", "balanced");
-        showToast("Preset: High-Res (≥2 MB) · 2m window · Balanced grouping");
-      } else if (kind === "tight") {
-        document.getElementById("sc-prefix").value = "";
-        document.getElementById("sc-min-mb").value = "0";
-        setSegmented("sc-limit", "500");
-        setSegmented("time-window-setting", "15");
-        setSegmented("dino-strictness", "conservative");
-        showToast("Preset: Tight Bursts · 15s window · Conservative grouping");
-      } else if (kind === "shoot") {
-        document.getElementById("sc-prefix").value = "";
-        document.getElementById("sc-min-mb").value = "0";
-        setSegmented("sc-limit", "500");
-        setSegmented("time-window-setting", "600");
-        setSegmented("dino-strictness", "generous");
-        showToast("Preset: Photoshoot · 10m window · Generous grouping");
-      }
-    }
-
     async function browseLibrary() {
       const res = await fetch("/api/scan/browse", { method: "POST" });
       const data = await res.json();
       if (data.ok && data.path) {
         document.getElementById("sc-path").value = data.path;
+        loadAlbums();
+        refreshLibraryProgress();
       }
     }
 
@@ -2374,8 +2515,8 @@
       const track = document.getElementById("scan-sheet-track");
       const kernel = document.getElementById("scan-kernel");
       const cols = 7, step = 42; // 34px tile + 8px gap
-      const maxKCol = cols - 2; // 2x2 kernel spans c..c+1 -> c in [0..5]
-      const activeRow = 1;
+      const maxKCol = cols - 3; // 3x3 kernel spans c..c+2 -> c in [0..4]
+      const activeRow = 1; // rows 1..3 (centered in 5-row viewport)
       let curCol = 0;
       let dir = 1; // Snake sweep: +1 (left->right), -1 (right->left) -> zero teleport!
       let running = true;
@@ -2386,10 +2527,12 @@
       const setMatched = (col, row = activeRow) => {
         const tiles = track.querySelectorAll(".sheet-tile");
         tiles.forEach((t) => t.classList.remove("matched"));
-        [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([dc, dr]) => {
-          const idx = (row + dr) * cols + (col + dc);
-          if (tiles[idx]) tiles[idx].classList.add("matched");
-        });
+        for (let dr = 0; dr < 3; dr++) {
+          for (let dc = 0; dc < 3; dc++) {
+            const idx = (row + dr) * cols + (col + dc);
+            if (tiles[idx]) tiles[idx].classList.add("matched");
+          }
+        }
       };
 
       const moveKernel = (col, row = activeRow, durationMs = 260) => {
@@ -2506,6 +2649,8 @@
         if (_kernelTimer) _stopScanAnimation();
         if (st.phase === "done") {
           await refreshStats();
+          refreshLibraryProgress();
+          loadAlbums();
           if (_wasScanning) {
             _wasScanning = false;
             showToast(st.message || "Scan complete!");
@@ -2556,6 +2701,11 @@
       const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
       if (tag === "input" || tag === "textarea" || tag === "select") return;
 
+      const helpOpen = !document.getElementById("help-modal").classList.contains("hidden");
+      if (helpOpen) {
+        if (e.key === "Escape") { e.preventDefault(); closeHelp(); }
+        return;
+      }
       const aboutOpen = !document.getElementById("about-modal").classList.contains("hidden");
       if (aboutOpen) {
         if (e.key === "Escape") { e.preventDefault(); closeAbout(); }
@@ -2677,6 +2827,25 @@
           applyThemeSetting(savedTheme);
         }
       } catch (_) {}
+      // Load persisted settings from data/settings.json (survives port changes)
+      window._seenWelcome = false;
+      try {
+        if (localStorage.getItem("keeper_seen_welcome") === "1") window._seenWelcome = true;
+      } catch (_) {}
+      try {
+        const sRes = await fetch("/api/settings");
+        if (sRes.ok) {
+          const st = await sRes.json();
+          if (typeof st.auto_multi === "boolean") document.getElementById("auto-multi-toggle").checked = st.auto_multi;
+          if (st.auto_multi_strictness) document.getElementById("auto-multi-strictness").value = st.auto_multi_strictness;
+          if (st.dino_strictness && DINO_THRESHOLDS[st.dino_strictness] !== undefined) document.getElementById("dino-strictness").value = st.dino_strictness;
+          if (st.time_window) document.getElementById("time-window-setting").value = String(st.time_window);
+          if (typeof st.protect_fav_edited === "boolean") document.getElementById("protect-fav-edited").checked = st.protect_fav_edited;
+          if (st.theme) { document.getElementById("theme-select").value = st.theme; applyThemeSetting(st.theme); }
+          if (st.preview_size) { document.getElementById("size-slider").value = String(st.preview_size); setPreviewSize(st.preview_size); }
+          if (st.seen_welcome === true) window._seenWelcome = true;
+        }
+      } catch (_) {}
       try {
         const cfgRes = await fetch("/api/config");
         if (cfgRes.ok) {
@@ -2686,10 +2855,12 @@
           const verEl = document.getElementById("app-version");
           if (verEl && cfg.version) verEl.textContent = `v${cfg.version}`;
           loadAlbums();
+          refreshLibraryProgress();
         }
       } catch (_) {}
       await refreshStats();
       switchTab("scan");
+      if (!window._seenWelcome) openHelp();
       requestAnimationFrame(() => { moveTabIndicator(); updateAllSegmented(); });
     })();
     window.addEventListener("resize", () => { moveTabIndicator(); updateAllSegmented(); });

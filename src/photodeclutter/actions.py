@@ -25,6 +25,10 @@ class ActionResult:
     deleted_uuids: list[str] = field(default_factory=list)
 
 
+def _plural(n: int, word: str, plural: str | None = None) -> str:
+    return f"{n} {word if n == 1 else (plural or word + 's')}"
+
+
 def _local_ids(photos: list[PhotoRecord]) -> list[str]:
     return [p.uuid if "/L0/" in p.uuid else f"{p.uuid}/L0/001" for p in photos]
 
@@ -148,7 +152,7 @@ def sync_staging_album(
             ok=True,
             count=found_count,
             skipped=len(photos) - found_count,
-            message=f"Added {found_count} photo(s) to Photos.app album '{album_name}'.",
+            message=f"Added {_plural(found_count, 'photo')} to Photos.app album '{album_name}'.",
         )
     except Exception as exc:
         return ActionResult(
@@ -178,7 +182,7 @@ def delete_verified_photos(
             ok=True,
             count=len(photos),
             skipped=0,
-            message=f"Dry run: would move {len(photos)} photo(s) to Recently Deleted / Trash.",
+            message=f"Dry run: would move {_plural(len(photos), 'photo')} to Recently Deleted / Trash.",
         )
 
     apple_photos = [p for p in photos if p.library_type == "apple_photos"]
@@ -221,7 +225,7 @@ def delete_verified_photos(
 
                     if read_only_count:
                         errors.append(
-                            f"Skipped {read_only_count} read-only/Shared Album photo(s) that PhotoKit cannot delete"
+                            f"Skipped {_plural(read_only_count, 'read-only/Shared Album photo')} that PhotoKit cannot delete"
                         )
 
                     if not deletable:
@@ -301,13 +305,13 @@ def delete_verified_photos(
 
     if iphoto_photos:
         errors.append(
-            f"Skipped {len(iphoto_photos)} legacy iPhoto item(s): migrate to Photos.app or delete inside iPhoto."
+            f"Skipped {_plural(len(iphoto_photos), 'legacy iPhoto item')}: migrate to Photos.app or delete inside iPhoto."
         )
 
     skipped = len(photos) - deleted_count
     ok = deleted_count > 0 or not errors
     msg = (
-        f"Moved {deleted_count} photo(s) to Recently Deleted / Trash."
+        f"Moved {_plural(deleted_count, 'photo')} to Recently Deleted / Trash."
         + (f" ({'; '.join(errors)})" if errors else "")
     )
     return ActionResult(

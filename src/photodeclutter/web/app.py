@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import signal
 import subprocess
 import threading
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +101,7 @@ def create_app(
         else resolved_db.parent / "lifetime_stats.json"
     )
     resolved_prefs = resolved_db.parent / "learned_preferences.json"
+    resolved_settings = resolved_db.parent / "settings.json"
     app = FastAPI(title="Keeper", version=__version__)
     scan_lock = threading.Lock()
     scan_state: dict[str, Any] = {
@@ -108,6 +111,9 @@ def create_app(
         "error": None,
         "summary": None,
     }
+
+    def _plural(n: int, word: str, plural: str | None = None) -> str:
+        return f"{n} {word if n == 1 else (plural or word + 's')}"
 
     def _store() -> DeclutterStore:
         return DeclutterStore(resolved_db)
@@ -137,24 +143,154 @@ def create_app(
             "data_dir": str(resolved_db.parent),
         }
 
+    @app.get("/api/settings")
+    def api_get_settings() -> dict[str, Any]:
+        defaults: dict[str, Any] = {
+            "auto_multi": True,
+            "auto_multi_strictness": "balanced",
+            "dino_strictness": "balanced",
+            "time_window": "120",
+            "protect_fav_edited": True,
+            "theme": "system",
+            "preview_size": 340,
+        }
+        if resolved_settings.is_file():
+            try:
+                stored = json.loads(resolved_settings.read_text(encoding="utf-8"))
+                if isinstance(stored, dict):
+                    defaults.update(stored)
+            except Exception:
+                pass
+        return defaults
+
+    @app.post("/api/settings")
+    def api_save_settings(body: dict[str, Any]) -> dict[str, Any]:
+        resolved_settings.parent.mkdir(parents=True, exist_ok=True)
+        tmp = resolved_settings.with_suffix(".tmp")
+        tmp.write_text(json.dumps(body, indent=2), encoding="utf-8")
+        tmp.replace(resolved_settings)
+        return {"ok": True}
+
+    def _is_scannable_apple_photo(p: Any, include_shared: bool = False) -> bool:
+        if getattr(p, "intrash", False) or getattr(p, "hidden", False):
+            return False
+        if not include_shared:
+            is_ro = bool(getattr(p, "shared", False)) and not bool(getattr(p, "shared_library", False))
+            if is_ro or getattr(p, "syndicated", False):
+                return False
+        return True
+
+    @app.get("/api/scan/progress")
+    def api_scan_progress(
+        library_path: str = Query(default=""),
+        album: str = Query(default=""),
+        include_shared: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        target = (
+            Path(library_path).expanduser()
+            if library_path
+            else (Path.home() / "Pictures" / "Photos Library.photoslibrary")
+        )
+        if not target.exists():
+            return {"ok": False, "total": 0, "scanned": 0, "percent": 0.0}
+        try:
+            with _store() as store:
+                done = store.get_reviewed_uuids(include_skipped=True)
+            adapter = open_library(target, library_type="auto")
+            if adapter.library_type == "apple_photos":
+                import osxphotos
+
+                db = osxphotos.PhotosDB(str(target))
+                if album and album.lower() not in {"imports", "import"}:
+                    pool = db.photos(albums=[album], images=True, movies=False)
+                else:
+                    pool = db.photos(images=True, movies=False)
+                eligible = []
+                for p in pool:
+                    if not _is_scannable_apple_photo(p, include_shared=include_shared):
+                        continue
+                    if album and album.lower() in {"imports", "import"} and getattr(p, "import_info", None) is None:
+                        continue
+                    eligible.append(str(p.uuid))
+            else:
+                eligible = [p.uuid for p in adapter.iter_photos()]
+
+            total = len(eligible)
+            scanned = sum(1 for u in eligible if u in done)
+            pct = round((scanned / total) * 100.0, 1) if total > 0 else 0.0
+            return {"ok": True, "total": total, "scanned": scanned, "percent": pct}
+        except Exception as exc:
+            return {"ok": False, "total": 0, "scanned": 0, "percent": 0.0, "message": str(exc)}
+
+    @app.get("/api/update-check")
+    def api_update_check() -> dict[str, Any]:
+        url = "https://api.github.com/repos/theLiamFC/Keeper/releases/latest"
+        req = urllib.request.Request(url, headers={"User-Agent": f"Keeper/{__version__}"})
+        try:
+            with urllib.request.urlopen(req, timeout=5.0) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            tag = str(data.get("tag_name", "")).lstrip("v").strip()
+            html_url = str(data.get("html_url", "https://github.com/theLiamFC/Keeper/releases/latest"))
+            download_url = "https://github.com/theLiamFC/Keeper/releases/latest/download/Keeper.dmg"
+
+            def _parse_ver(v: str) -> tuple[int, ...]:
+                parts = []
+                for p in v.split("."):
+                    try:
+                        parts.append(int(p))
+                    except ValueError:
+                        parts.append(0)
+                return tuple(parts)
+
+            has_update = bool(tag and _parse_ver(tag) > _parse_ver(__version__))
+            return {
+                "ok": True,
+                "current": __version__,
+                "latest": tag or __version__,
+                "update_available": has_update,
+                "url": html_url,
+                "download_url": download_url,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "current": __version__,
+                "latest": __version__,
+                "update_available": False,
+                "message": str(exc),
+            }
+
     @app.get("/api/albums")
-    def api_albums(library_path: str = Query(default="")) -> dict[str, Any]:
+    def api_albums(
+        library_path: str = Query(default=""),
+        include_shared: bool = Query(default=False),
+    ) -> dict[str, Any]:
         target = Path(library_path).expanduser() if library_path else (Path.home() / "Pictures" / "Photos Library.photoslibrary")
         if not target.exists():
             return {"ok": False, "albums": [], "message": "Library not found."}
         try:
             import osxphotos
 
+            with _store() as store:
+                done = store.get_reviewed_uuids(include_skipped=True)
             db = osxphotos.PhotosDB(str(target))
-            # Count images per user album
-            counts: dict[str, int] = {}
+            # Count scannable & scanned images per user album (matching /api/scan/progress)
+            stats: dict[str, tuple[int, int]] = {}
             for name in db.albums:
                 if name:
-                    counts[str(name)] = len(db.photos(albums=[name], images=True, movies=False))
+                    pool = db.photos(albums=[name], images=True, movies=False)
+                    eligible = [str(p.uuid) for p in pool if _is_scannable_apple_photo(p, include_shared=include_shared)]
+                    if eligible:
+                        scanned = sum(1 for u in eligible if u in done)
+                        stats[str(name)] = (len(eligible), scanned)
             albums = [
-                {"name": name, "count": cnt}
-                for name, cnt in sorted(counts.items(), key=lambda kv: kv[0].lower())
-                if cnt > 0
+                {
+                    "name": name,
+                    "count": total,
+                    "scanned": scanned,
+                    "percent": round((scanned / total) * 100.0, 1) if total > 0 else 0.0,
+                }
+                for name, (total, scanned) in sorted(stats.items(), key=lambda kv: kv[0].lower())
             ]
             return {"ok": True, "albums": albums}
         except Exception as exc:
@@ -415,7 +551,7 @@ def create_app(
                     if body.scan_mode == "junk":
                         with scan_lock:
                             scan_state["phase"] = "ranking"
-                            scan_state["message"] = f"Checking {len(photos)} photo(s) for screenshots, receipts & clutter…"
+                            scan_state["message"] = f"Checking {_plural(len(photos), 'photo')} for screenshots, receipts & clutter…"
                         from photodeclutter.models import PhotoGroup
                         from photodeclutter.scoring.apple_vision import analyze_with_apple_vision
                         import hashlib
@@ -477,8 +613,8 @@ def create_app(
                                     "running": False,
                                     "phase": "done",
                                     "message": (
-                                        f"Found {len(junk_photos)} junk photo(s) across {len(junk_groups)} group(s) "
-                                        f"from {len(photos)} scanned photos."
+                                        f"Found {_plural(len(junk_photos), 'junk photo')} across {_plural(len(junk_groups), 'group')} "
+                                        f"from {_plural(len(photos), 'scanned photo')}."
                                     ),
                                     "error": None,
                                     "summary": summary,
@@ -536,13 +672,16 @@ def create_app(
                             if p.uuid not in existing and p.best_preview_path is not None
                         ]
                         if to_embed:
+                            single_shots = len(active_photos) - len(candidates)
                             with scan_lock:
                                 scan_state["phase"] = "embedding"
-                                scan_state["message"] = (
-                                    f"Batch {batch_num}/{max_iters}: matched {len(photos)} photos "
-                                    f"(skipped {skipped_reviewed} reviewed, {len(active_photos) - len(candidates)} singletons). "
-                                    f"Analyzing {len(to_embed)}…"
-                                )
+                                if single_shots > 0:
+                                    scan_state["message"] = (
+                                        f"Batch {batch_num}/{max_iters}: comparing {len(to_embed)} photos, "
+                                        f"skipped {single_shots} single shot{'s' if single_shots != 1 else ''}…"
+                                    )
+                                else:
+                                    scan_state["message"] = f"Batch {batch_num}/{max_iters}: comparing {len(to_embed)} photos…"
                             embedder = create_embedder(cfg.embedding_backend, device=cfg.resolved_device())
                             paths = [p.best_preview_path for p in to_embed if p.best_preview_path is not None]
                             uuids = [p.uuid for p in to_embed if p.best_preview_path is not None]
@@ -594,7 +733,7 @@ def create_app(
                     if to_score:
                         with scan_lock:
                             scan_state["phase"] = "ranking"
-                            scan_state["message"] = f"Scoring {len(to_score)} grouped photo(s)…"
+                            scan_state["message"] = f"Scoring {_plural(len(to_score), 'grouped photo')}…"
                         batch = []
                         for idx, photo in enumerate(to_score, start=1):
                             batch.append(extract_photo_features(photo, use_vision=True))
@@ -621,8 +760,8 @@ def create_app(
                                 "running": False,
                                 "phase": "done",
                                 "message": (
-                                    f"Done! Found {summary['group_count']} group(s) "
-                                    f"({summary['candidate_deletes']} candidate rejects) from {len(photos)} matched photos."
+                                    f"Done! Found {_plural(summary['group_count'], 'group')} "
+                                    f"({_plural(summary['candidate_deletes'], 'candidate reject')}) from {_plural(len(photos), 'matched photo')}."
                                 ),
                                 "error": None,
                                 "summary": summary,

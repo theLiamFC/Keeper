@@ -1,25 +1,23 @@
 # Keeper — Roadmap
 
-Planned features and improvements for future versions.
+Planned features and improvements for future versions.  
+**Ease rating:** `5/5` = quick win (~10–30 min) · `1/5` = major lift (multi-day / rewrite).
 
-## Planned
+## Completed in `v0.9.0`
 
-- **Library scan progress (`% scanned`)**
-  - Track and display what percentage of the selected library (or album) has already been scanned/reviewed, so you know when you've gone through the whole thing and don't keep trying to scan.
-  - Include a subtle progress bar and `X / Y photos scanned` readout inside **Scan Library**.
+- [x] **Review Group type filter (`All` / `Portraits` / `Other`)** — Ease: `5/5`
+- [x] **GitHub Actions Node 24 bump** (`checkout@v5`, `setup-python@v6`, `action-gh-release@v3`) — Ease: `5/5`
+- [x] **Persistent UI settings in `data/settings.json`** (survives port changes) — Ease: `4/5`
+- [x] **Library scan progress (`% scanned` bar + `X / Y photos scanned`)** — Ease: `4/5`
+- [x] **One-click in-app update check** (checks GitHub Releases against `__version__`) — Ease: `4/5`
 
-- **Review Group type filter (`All` / `Portraits` / `Non-portraits`)**
-  - Filter pending groups in **Review Groups** by photo type so you can focus on people shots or scenery separately.
+## Remaining
 
-- **Move UI settings to `data/settings.json`**
-  - Store Settings toggles (`Auto multi-keep`, strictness, max time between shots, theme, preview size) on disk instead of `localStorage` so they persist even if the local port changes.
+- **Reduce application size** — **Ease: `2/5`**
+  - The current PyInstaller DMG bundles all of PyTorch + `transformers` (making it large). Replacing PyTorch/transformers inference with an **ONNX Runtime** or **CoreML** export of `dinov2-small` (or pruning unused PyTorch/CUDA/test files from the bundle) can shrink the download dramatically.
 
-- **One-click in-app update check**
-  - Check GitHub Releases against `__version__` and show a quiet notice when a newer `Keeper.dmg` is available.
+- **Code signing & notarization** — **Ease: `2/5`**
+  - Full Apple Developer signing (\$99/yr) + notarization to remove the one-time Gatekeeper *"Open Anyway"* prompt for friends & family.
 
-- **GitHub Actions cleanup**
-  - Bump `actions/checkout`, `actions/setup-python`, and `softprops/action-gh-release` to remove the Node.js 20 deprecation warning.
-
-- **Optional future: Code signing & notarization / Native Swift + CoreML**
-  - Full Apple Developer signing + notarization to remove the one-time Gatekeeper *"Open Anyway"* prompt for friends & family.
-  - Long-term option: port `dinov2-small` to CoreML and wrap in native SwiftUI for a much smaller, instant-launch `.app`.
+- **Native SwiftUI + CoreML rewrite (long-term)** — **Ease: `1/5`**
+  - Apple Vision, PhotoKit, SwiftUI, and SQLite are already native on macOS; converting `dinov2-small` to CoreML eliminates Python completely for a tiny, instant-launch Mac app.

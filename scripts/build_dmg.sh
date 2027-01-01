@@ -30,17 +30,24 @@ rm -rf build dist/Keeper dist/Keeper.app dist/Keeper.dmg
   --paths "src" \
   --add-data "src/photodeclutter/web/static:photodeclutter/web/static" \
   --collect-all "osxphotos" \
+  --collect-all "photoscript" \
+  --collect-all "makelive" \
   --collect-all "utitools" \
   --collect-all "osxmetadata" \
   --collect-all "cgmetadata" \
+  --collect-all "pillow_heif" \
   --collect-all "webview" \
+  --collect-data "certifi" \
+  --collect-data "tzdata" \
   --collect-data "transformers" \
   --collect-submodules "photodeclutter" \
   --hidden-import "PIL._tkinter_finder" \
   --hidden-import "pillow_heif" \
   --hidden-import "Vision" \
   --hidden-import "Photos" \
+  --hidden-import "Quartz" \
   --hidden-import "Foundation" \
+  --hidden-import "safetensors" \
   --hidden-import "uvicorn.logging" \
   --hidden-import "uvicorn.loops.auto" \
   --hidden-import "uvicorn.protocols.http.auto" \
@@ -58,6 +65,8 @@ echo "==> Updating Info.plist (v${VERSION} + Photos usage description)..."
   /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${VERSION}" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string Keeper reads and safely moves selected duplicate photos to Recently Deleted." "$PLIST" 2>/dev/null || \
   /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription Keeper reads and safely moves selected duplicate photos to Recently Deleted." "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string Keeper uses Finder to let you pick a photo library or folder." "$PLIST" 2>/dev/null || \
+  /usr/libexec/PlistBuddy -c "Set :NSAppleEventsUsageDescription Keeper uses Finder to let you pick a photo library or folder." "$PLIST"
 
 echo "==> Ad-hoc signing Keeper.app (required on Apple Silicon)..."
 codesign --force --deep --sign - "dist/Keeper.app"
