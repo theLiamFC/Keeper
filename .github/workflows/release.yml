@@ -36,6 +36,17 @@ jobs:
           chmod +x scripts/build_dmg.sh
           ./scripts/build_dmg.sh
 
+      - name: Smoke-test bundled Keeper.app assets
+        run: |
+          FW="dist/Keeper.app/Contents/Frameworks"
+          test -f "$FW/utitools/uti.csv"
+          test -f "$FW/textx/textx.tx"
+          test -f "$FW/photoscript/photoscript.applescript"
+          if python -c "import kernels" >/dev/null 2>&1; then
+            test -f "$FW/kernels/_internals/python_depends.json"
+          fi
+          echo "All critical bundle assets verified."
+
       - name: Upload DMG to GitHub Release
         uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/v')
