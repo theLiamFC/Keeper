@@ -63,3 +63,7 @@ Build `dist/Keeper.dmg` locally:
 ```
 
 > Pushing a `v*` tag automatically runs tests, builds **`Keeper.dmg`** on GitHub Actions (`macos-14`), and attaches it to the GitHub Release.
+
+## License
+
+Keeper is licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](LICENSE) for details.
