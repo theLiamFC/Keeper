@@ -16,7 +16,12 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 from photodeclutter import __version__
-from photodeclutter.actions import DEFAULT_STAGING_ALBUM, delete_verified_photos, sync_staging_album
+from photodeclutter.actions import (
+    DEFAULT_STAGING_ALBUM,
+    delete_verified_photos,
+    set_photo_favorite,
+    sync_staging_album,
+)
 from photodeclutter.adapters import open_library
 from photodeclutter.config import AppConfig
 from photodeclutter.embeddings import create_embedder
@@ -57,6 +62,7 @@ class CommitDeleteRequest(BaseModel):
 
 class ScanRequest(BaseModel):
     library_path: str = str(Path.home() / "Pictures" / "Photos Library.photoslibrary")
+    scan_mode: str = "groups"  # "groups" | "junk"
     album: str | None = None
     prefix: str | None = None
     camera: str | None = None
@@ -284,6 +290,24 @@ def create_app(
                 "stats": _merged_stats(store),
             }
 
+    @app.post("/api/photos/{uuid}/favorite")
+    def api_toggle_favorite(uuid: str) -> dict[str, Any]:
+        with _store() as store:
+            all_photos = {p.uuid: p for p in store.load_photos()}
+            photo = all_photos.get(uuid)
+            if photo is None:
+                raise HTTPException(status_code=404, detail="Photo not found")
+            new_state = not bool(photo.is_favorite)
+            res = set_photo_favorite(photo, new_state)
+            if not res.ok:
+                return {"ok": False, "is_favorite": bool(photo.is_favorite), "message": res.message}
+            store.conn.execute(
+                "UPDATE photos SET is_favorite = ? WHERE uuid = ?",
+                (int(new_state), uuid),
+            )
+            store.conn.commit()
+            return {"ok": True, "is_favorite": new_state, "message": res.message}
+
     @app.get("/api/image/{uuid}")
     def api_image(uuid: str, size: int = Query(default=1200, ge=200, le=2400)) -> Response:
         with _store() as store:
@@ -357,16 +381,28 @@ def create_app(
                 )
                 adapter = open_library(body.library_path, library_type="auto")
                 effective_limit = 500 if body.limit is None else max(1, min(500, int(body.limit)))
+                # Load already-reviewed UUIDs BEFORE applying limit so each scan advances
+                # to the NEXT batch of unreviewed photos instead of re-reading the same 500!
+                already_done: set[str] = set()
+                if not body.include_reviewed:
+                    with _store() as store:
+                        already_done = store.get_reviewed_uuids(include_skipped=True)
+
                 if adapter.library_type == "apple_photos":
+                    # In Junk mode, ignore the 500-photo cap when finding screenshots
+                    # (metadata check is instant across the whole library!), then cap
+                    # Vision isUtility checks to effective_limit so scans stay fast.
+                    scan_limit = None if body.scan_mode == "junk" else effective_limit
                     photos = list(
                         adapter.iter_photos(
-                            limit=effective_limit,
+                            limit=scan_limit,
                             exclude_shared=not body.include_shared,
-                            camera_filter=body.camera or None,
-                            filename_prefix=body.prefix or None,
-                            min_size_mb=body.min_size_mb,
+                            camera_filter=None if body.scan_mode == "junk" else (body.camera or None),
+                            filename_prefix=None if body.scan_mode == "junk" else (body.prefix or None),
+                            min_size_mb=0.0 if body.scan_mode == "junk" else body.min_size_mb,
                             album_filter=body.album or None,
                             sort_order=body.sort_order,
+                            exclude_uuids=already_done if already_done else None,
                         )
                     )
                 else:
@@ -374,51 +410,176 @@ def create_app(
 
                 with _store() as store:
                     store.upsert_photos(photos)
-                    # Skip photos already kept, skipped, or deleted in prior sessions
-                    if not body.include_reviewed:
-                        already_done = store.get_reviewed_uuids(include_skipped=True)
-                        active_photos = [p for p in photos if p.uuid not in already_done]
-                        skipped_reviewed = len(photos) - len(active_photos)
-                    else:
-                        active_photos = photos
-                        skipped_reviewed = 0
 
-                    candidates = filter_candidate_photos_for_embedding(
-                        active_photos,
-                        bucket_by=cfg.bucket_by,
-                        max_time_gap_seconds=cfg.max_time_gap_seconds,
-                    )
-                    existing = store.get_existing_embedding_uuids(cfg.embedding_backend)
-                    to_embed = [
-                        p for p in candidates
-                        if p.uuid not in existing and p.best_preview_path is not None
-                    ]
-                    if to_embed:
+                    # JUNK MODE: fast screenshot + Apple Vision isUtility detection (no embeddings needed!)
+                    if body.scan_mode == "junk":
                         with scan_lock:
-                            scan_state["phase"] = "embedding"
-                            scan_state["message"] = (
-                                f"Matched {len(photos)} photos (skipped {skipped_reviewed} already reviewed, "
-                                f"{len(active_photos) - len(candidates)} singletons). "
-                                f"Computing {len(to_embed)} similarity embeddings…"
-                            )
-                        embedder = create_embedder(cfg.embedding_backend, device=cfg.resolved_device())
-                        paths = [p.best_preview_path for p in to_embed if p.best_preview_path is not None]
-                        uuids = [p.uuid for p in to_embed if p.best_preview_path is not None]
-                        vecs = embedder.embed_paths(paths, batch_size=cfg.batch_size)
-                        store.save_embeddings(cfg.embedding_backend, dict(zip(uuids, vecs)))
+                            scan_state["phase"] = "ranking"
+                            scan_state["message"] = f"Checking {len(photos)} photo(s) for screenshots, receipts & clutter…"
+                        from photodeclutter.models import PhotoGroup
+                        from photodeclutter.scoring.apple_vision import analyze_with_apple_vision
+                        import hashlib
 
-                    with scan_lock:
-                        scan_state["phase"] = "grouping"
-                        scan_state["message"] = "Grouping near-duplicate bursts…"
-                    embeddings = store.load_embeddings(cfg.embedding_backend)
-                    groups = group_similar_photos(
-                        active_photos,
-                        embeddings,
-                        max_time_gap_seconds=cfg.max_time_gap_seconds,
-                        similarity_threshold=cfg.similarity_threshold,
-                        bucket_by=cfg.bucket_by,
-                        match_orientation=body.match_orientation,
-                    )
+                        # 1. Grab ALL unreviewed screenshots instantly (metadata check)
+                        junk_photos = []
+                        vision_checked = 0
+                        for p in photos:
+                            is_shot = bool(p.metadata.get("is_screenshot", False))
+                            if is_shot:
+                                junk_photos.append((p, ["Screenshot"]))
+                                continue
+                            # 2. Check up to effective_limit non-screenshot photos with Vision isUtility
+                            if vision_checked >= effective_limit:
+                                continue
+                            preview = p.best_preview_path
+                            if preview is not None:
+                                vision_checked += 1
+                                va = analyze_with_apple_vision(preview)
+                                if va.is_utility:
+                                    junk_photos.append((p, ["Utility / clutter"]))
+
+                        # Pack junk photos into manageable Review groups of 12 (all posed for deletion)
+                        junk_groups = []
+                        chunk_size = 12
+                        for start in range(0, len(junk_photos), chunk_size):
+                            chunk = junk_photos[start : start + chunk_size]
+                            uuids = [p.uuid for p, _ in chunk]
+                            sizes = [p.file_size or 0 for p, _ in chunk]
+                            gid = f"junk-{hashlib.sha1('|'.join(sorted(uuids)).encode()).hexdigest()[:14]}"
+                            junk_groups.append(
+                                PhotoGroup(
+                                    group_id=gid,
+                                    photo_uuids=uuids,
+                                    start_time=min((p.timestamp for p, _ in chunk if p.timestamp), default=None),
+                                    end_time=max((p.timestamp for p, _ in chunk if p.timestamp), default=None),
+                                    avg_similarity=1.0,
+                                    min_similarity=1.0,
+                                    max_similarity=1.0,
+                                    photo_type="junk",
+                                    estimated_reclaimable_bytes=sum(sizes),
+                                )
+                            )
+                        store.replace_groups(junk_groups)
+                        # Tag each junk member with its reason badge
+                        import json as _json
+                        for g in junk_groups:
+                            chunk_map = {p.uuid: badges for p, badges in junk_photos}
+                            for idx, u in enumerate(g.photo_uuids):
+                                store.conn.execute(
+                                    "UPDATE group_members SET rank_index=?, score=0.0, badges_json=? WHERE group_id=? AND photo_uuid=?",
+                                    (idx, _json.dumps(chunk_map.get(u, ["Utility / clutter"])), g.group_id, u),
+                                )
+                        store.conn.commit()
+                        summary = store.summary_stats()
+                        with scan_lock:
+                            scan_state.update(
+                                {
+                                    "running": False,
+                                    "phase": "done",
+                                    "message": (
+                                        f"Found {len(junk_photos)} junk photo(s) across {len(junk_groups)} group(s) "
+                                        f"from {len(photos)} scanned photos."
+                                    ),
+                                    "error": None,
+                                    "summary": summary,
+                                }
+                            )
+                        return
+
+                    # SIMILAR GROUPS MODE: auto-advance through empty batches (up to max_iters)
+                    # and mark quiet standalone photos as 'scanned' so future scans never repeat them.
+                    max_iters = 5
+                    groups = []
+                    total_scanned_this_run = 0
+                    for batch_num in range(1, max_iters + 1):
+                        if batch_num > 1:
+                            with scan_lock:
+                                scan_state["phase"] = "indexing"
+                                scan_state["message"] = (
+                                    f"No groups in previous batch — scanning batch {batch_num}/{max_iters}…"
+                                )
+                            if adapter.library_type == "apple_photos":
+                                photos = list(
+                                    adapter.iter_photos(
+                                        limit=effective_limit,
+                                        exclude_shared=not body.include_shared,
+                                        camera_filter=body.camera or None,
+                                        filename_prefix=body.prefix or None,
+                                        min_size_mb=body.min_size_mb,
+                                        album_filter=body.album or None,
+                                        sort_order=body.sort_order,
+                                        exclude_uuids=already_done if already_done else None,
+                                    )
+                                )
+                            else:
+                                break
+                            if not photos:
+                                break
+                            store.upsert_photos(photos)
+
+                        total_scanned_this_run += len(photos)
+                        if not body.include_reviewed and already_done:
+                            active_photos = [p for p in photos if p.uuid not in already_done]
+                            skipped_reviewed = len(photos) - len(active_photos)
+                        else:
+                            active_photos = photos
+                            skipped_reviewed = 0
+
+                        candidates = filter_candidate_photos_for_embedding(
+                            active_photos,
+                            bucket_by=cfg.bucket_by,
+                            max_time_gap_seconds=cfg.max_time_gap_seconds,
+                        )
+                        existing = store.get_existing_embedding_uuids(cfg.embedding_backend)
+                        to_embed = [
+                            p for p in candidates
+                            if p.uuid not in existing and p.best_preview_path is not None
+                        ]
+                        if to_embed:
+                            with scan_lock:
+                                scan_state["phase"] = "embedding"
+                                scan_state["message"] = (
+                                    f"Batch {batch_num}/{max_iters}: matched {len(photos)} photos "
+                                    f"(skipped {skipped_reviewed} reviewed, {len(active_photos) - len(candidates)} singletons). "
+                                    f"Analyzing {len(to_embed)}…"
+                                )
+                            embedder = create_embedder(cfg.embedding_backend, device=cfg.resolved_device())
+                            paths = [p.best_preview_path for p in to_embed if p.best_preview_path is not None]
+                            uuids = [p.uuid for p in to_embed if p.best_preview_path is not None]
+                            vecs = embedder.embed_paths(paths, batch_size=cfg.batch_size)
+                            store.save_embeddings(cfg.embedding_backend, dict(zip(uuids, vecs)))
+
+                        with scan_lock:
+                            scan_state["phase"] = "grouping"
+                            scan_state["message"] = f"Batch {batch_num}/{max_iters}: grouping similar photos…"
+                        embeddings = store.load_embeddings(cfg.embedding_backend)
+                        groups = group_similar_photos(
+                            active_photos,
+                            embeddings,
+                            max_time_gap_seconds=cfg.max_time_gap_seconds,
+                            similarity_threshold=cfg.similarity_threshold,
+                            bucket_by=cfg.bucket_by,
+                            match_orientation=body.match_orientation,
+                        )
+                        if groups:
+                            break
+
+                        # Mark this quiet batch as 'scanned' so future scans advance past them!
+                        if not body.include_reviewed and active_photos:
+                            from datetime import datetime as _dt, timezone as _tz
+
+                            now_iso = _dt.now(_tz.utc).isoformat()
+                            store.conn.executemany(
+                                """
+                                INSERT INTO reviewed_photos (photo_uuid, outcome, updated_at)
+                                VALUES (?, 'scanned', ?)
+                                ON CONFLICT(photo_uuid) DO NOTHING
+                                """,
+                                [(p.uuid, now_iso) for p in active_photos],
+                            )
+                            store.conn.commit()
+                            already_done.update(p.uuid for p in active_photos)
+
                     store.replace_groups(groups)
 
                     # Rank all grouped photos immediately using Apple Vision

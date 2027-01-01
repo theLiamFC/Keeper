@@ -636,8 +636,9 @@ class DeclutterStore:
 
         # Compute statistical recommended_keepers using Bradley-Terry margin + DINO diversity
         # (and let lower DINO similarity override 'Missing face' when photos depict different people).
+        # Junk groups are screenshots/receipts/utility clutter -> all pre-selected to delete!
         recommended: list[str] = []
-        if photos_out:
+        if photos_out and grow["photo_type"] != "junk":
             top = photos_out[0]
             recommended.append(top["uuid"])
             top_score = top["score"]
@@ -702,6 +703,8 @@ class DeclutterStore:
         loser_uuid: str,
         reason_tag: str | None = None,
     ) -> None:
+        if photo_type == "junk":
+            return
         wf = self.conn.execute(
             "SELECT universal_json, portrait_json, is_vertical FROM photo_features WHERE photo_uuid = ?",
             (winner_uuid,),

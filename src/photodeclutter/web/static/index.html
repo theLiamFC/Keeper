@@ -260,8 +260,35 @@
       font-size: 11px;
     }
     .slider-wrap input[type="range"] {
-      width: 110px;
-      accent-color: var(--accent);
+      -webkit-appearance: none;
+      appearance: none;
+      width: 112px;
+      height: 3px;
+      background: var(--border);
+      border-radius: 1px;
+      outline: none;
+      cursor: pointer;
+    }
+    .slider-wrap input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 14px;
+      background: var(--active-tab-bg);
+      border: none;
+      border-radius: 1px;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .slider-wrap input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .slider-wrap input[type="range"]::-moz-range-thumb {
+      width: 10px;
+      height: 14px;
+      background: var(--active-tab-bg);
+      border: none;
+      border-radius: 1px;
       cursor: pointer;
     }
     .btn {
@@ -703,6 +730,62 @@
     }
     .seg-btn:hover { color: var(--text); }
     .seg-btn.active { color: var(--active-tab-text); }
+    .scan-sheet-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 960px;
+      overflow: hidden;
+    }
+    .scan-sheet-viewport {
+      position: relative;
+      height: 214px;
+      margin: 24px auto 12px;
+      width: 294px;
+      overflow: hidden;
+    }
+    .scan-sheet-track {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(7, 34px);
+      gap: 8px;
+      padding: 4px;
+      will-change: transform;
+    }
+    .sheet-tile {
+      width: 34px;
+      height: 34px;
+      border-radius: 2px;
+      background: var(--surface-hover);
+      opacity: 0.76;
+      transform: scale(1);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, background-color 0.2s ease;
+    }
+    .sheet-tile.entering {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+    .sheet-tile.exiting {
+      opacity: 0;
+      transform: scale(0.45);
+    }
+    .sheet-tile.matched {
+      background: var(--green);
+      opacity: 0.55;
+    }
+    .scan-kernel {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 84px;
+      height: 84px;
+      border: 2.5px solid var(--green);
+      border-radius: 3px;
+      pointer-events: none;
+      z-index: 3;
+      box-shadow: 0 0 0 1px rgba(63, 153, 96, 0.2);
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -751,6 +834,7 @@
         <span class="kbd">Space</span> enlarge &nbsp;·&nbsp;
         <span class="kbd">Enter</span> accept keepers &nbsp;·&nbsp;
         <span class="kbd">A</span> keep all &nbsp;·&nbsp;
+        <span class="kbd">F</span> favorite &nbsp;·&nbsp;
         <span class="kbd">D</span> delete all &nbsp;·&nbsp;
         <span class="kbd">S</span> skip &nbsp;·&nbsp;
         Hover to zoom 2.4×
@@ -762,10 +846,10 @@
     </section>
 
     <section id="view-verify" class="hidden">
-      <div class="toolbar">
-        <div>
-          <strong>Final Verification (By Group)</strong> — selected keepers on the left, photos marked to delete on the right. Hover any photo and press <span class="kbd">Space</span> (or click <strong>Enlarge</strong>) to inspect full size.
-        </div>
+      <div style="margin-bottom:8px; color:var(--muted); font-size:11px;">
+        <span class="kbd">←</span><span class="kbd" style="margin-left:3px;">→</span> flip keepers &nbsp;·&nbsp;
+        <span class="kbd">Space</span> enlarge &nbsp;·&nbsp;
+        Hover to zoom 2.4×
       </div>
       <div id="verify-banner" class="hidden" style="margin-bottom:12px; padding:14px 16px; border-radius:var(--radius); font-size:13px;"></div>
       <div id="verify-list"></div>
@@ -775,14 +859,29 @@
     </section>
 
     <section id="view-scan">
-      <div class="settings-card">
+      <div id="scan-form-card" class="settings-card">
         <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <span>Scan Library</span>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; text-transform:none; letter-spacing:0;">
+          <div id="group-presets-bar" style="display:flex; gap:6px; flex-wrap:wrap; text-transform:none; letter-spacing:0;">
             <button id="preset-recent500" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('recent500')">Recent 500</button>
             <button id="preset-highres" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('highres')">High-Res (≥2 MB)</button>
             <button id="preset-tight" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('tight')">Tight Bursts (15s)</button>
             <button id="preset-shoot" class="btn btn-sm preset-btn" type="button" onclick="applyScanPreset('shoot')">Photoshoot (10m)</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-title">Scan mode</div>
+            <div class="setting-desc">Group similar photos to pick keepers, or find screenshots, receipts, and clutter posed for deletion.</div>
+          </div>
+          <div class="setting-control">
+            <input type="hidden" id="sc-mode" value="groups" />
+            <div class="seg-control" data-target="sc-mode" style="min-width:220px;">
+              <div class="seg-indicator"></div>
+              <button type="button" class="seg-btn active" data-val="groups" onclick="setScanMode('groups')">Similar Groups</button>
+              <button type="button" class="seg-btn" data-val="junk" onclick="setScanMode('junk')">Junk</button>
+            </div>
           </div>
         </div>
 
@@ -812,7 +911,7 @@
           </div>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row groups-only">
           <div class="setting-info">
             <div class="setting-title">Filename prefix</div>
             <div class="setting-desc">Optional filter for specific cameras.</div>
@@ -837,7 +936,7 @@
           </div>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row groups-only">
           <div class="setting-info">
             <div class="setting-title">Camera make / model</div>
             <div class="setting-desc">Filter by camera brand or model from photo metadata.</div>
@@ -860,7 +959,7 @@
           </div>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row groups-only">
           <div class="setting-info">
             <div class="setting-title">Min file size (MB)</div>
             <div class="setting-desc">Skip smaller images to focus on large high-resolution files first.</div>
@@ -902,7 +1001,7 @@
           </div>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row groups-only">
           <div class="setting-info">
             <div class="setting-title">Keep horizontal &amp; vertical separate</div>
             <div class="setting-desc">Prevents landscape shots from being grouped with portrait shots of the same scene.</div>
@@ -953,10 +1052,26 @@
           </div>
         </div>
       </div>
+
+      <div id="scan-anim-card" class="scan-sheet-card hidden">
+        <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>Scanning Contact Sheet</span>
+          <span style="font-size:11px; font-weight:500; color:var(--muted); text-transform:none; letter-spacing:0;">Analyzing photos locally…</span>
+        </div>
+        <div class="scan-sheet-viewport" id="scan-sheet-viewport">
+          <div class="scan-sheet-track" id="scan-sheet-track"></div>
+        </div>
+        <div style="padding:0 24px 22px; text-align:center;">
+          <div id="scan-anim-msg" style="font-size:12px; color:var(--text); font-weight:600; margin-bottom:10px;">Scanning library metadata…</div>
+          <div class="scan-progress" style="max-width:420px; margin:0 auto;">
+            <div class="scan-progress-bar"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="view-prefs" class="hidden">
-      <div class="settings-card">
+      <div id="scan-form-card" class="settings-card">
         <div class="settings-head">Settings</div>
 
         <div class="setting-row">
@@ -1063,7 +1178,7 @@
           <span id="app-version" style="font-variant-numeric:tabular-nums;">v—</span>
         </div>
       </div>
-      <div class="settings-card">
+      <div id="scan-form-card" class="settings-card">
         <div class="settings-head" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
           <div>
             <div>Taste</div>
@@ -1083,7 +1198,6 @@
   <footer id="verify-footer" class="sticky-footer hidden">
     <div id="footer-summary">0 photo(s) queued for final verification</div>
     <div style="display:flex; gap:8px;">
-      <button id="btn-sync-album" class="btn btn-blue" onclick="syncStagingAlbum()">Sync to Photos Album ("PhotoDeclutter - To Delete")</button>
       <button id="btn-commit-delete" class="btn btn-danger" onclick="commitDelete()">Delete Verified → Recently Deleted</button>
     </div>
   </footer>
@@ -1128,6 +1242,13 @@
     function setPreviewSize(px) {
       document.documentElement.style.setProperty("--card-min", `${px}px`);
       document.getElementById("size-label").textContent = `${px}px`;
+      const slider = document.getElementById("size-slider");
+      if (slider) {
+        const min = parseFloat(slider.min || "180");
+        const max = parseFloat(slider.max || "720");
+        const pct = Math.max(0, Math.min(100, ((px - min) / (max - min)) * 100));
+        slider.style.background = `linear-gradient(to right, var(--active-tab-bg) ${pct}%, var(--border) ${pct}%)`;
+      }
       try { localStorage.setItem("pd_preview_size", String(px)); } catch (_) {}
     }
 
@@ -1164,7 +1285,7 @@
       const t = text.toLowerCase();
       if (t.includes("blink") || t.includes("missing") || t.includes("utility")) return "warn";
       if (t.includes("favorite") || t.includes("edited") || t.includes("burst pick")) return "info";
-      if (t.includes("sharpest") || t.includes("eyes open") || t.includes("aesthetic") || t.includes("thirds")) return "good";
+      if (t.includes("sharpest") || t.includes("eyes open") || t.includes("aesthetic") || t.includes("thirds") || t.includes("laughter")) return "good";
       return "";
     }
 
@@ -1282,6 +1403,12 @@
       const detail = await res.json();
       state.currentDetail = detail;
       state.keepers = computeInitialKeepers(detail);
+      // Lock display order ONCE when the group loads (keepers first, then rejects)
+      // so toggling keep/reject never jumps cards around underneath your cursor.
+      state.displayedPhotos = [
+        ...detail.photos.filter(p => state.keepers.has(p.uuid)),
+        ...detail.photos.filter(p => !state.keepers.has(p.uuid)),
+      ];
 
       const grpMetaStr = fmtMeta(detail.photos[0] || {});
       meta.innerHTML = `<strong>Group ${state.currentIndex + 1} / ${state.groups.length}</strong> &nbsp;·&nbsp; ` +
@@ -1298,12 +1425,18 @@
       const detail = state.currentDetail;
       if (!detail) return;
       grid.innerHTML = "";
-      detail.photos.forEach((p, idx) => {
+      const orderedPhotos = state.displayedPhotos && state.displayedPhotos.length
+        ? state.displayedPhotos
+        : detail.photos;
+      orderedPhotos.forEach((p, idx) => {
         const isKeep = state.keepers.has(p.uuid);
         const card = document.createElement("div");
         card.className = `card ${isKeep ? "keep" : "reject"}`;
+        card.dataset.uuid = p.uuid;
+        card.dataset.rankIndex = String(p.rank_index ?? idx);
+        card.addEventListener("mouseenter", () => { window._lastHoveredReviewUuid = p.uuid; });
         card.onclick = () => toggleKeeper(p.uuid);
-        card.ondblclick = (e) => { e.stopPropagation(); openLightbox(detail.photos, idx); };
+        card.ondblclick = (e) => { e.stopPropagation(); openLightbox(orderedPhotos, idx); };
 
         const badgesHtml = (p.badges || [])
           .map(b => `<span class="badge ${badgeClass(b)}">${b}</span>`)
@@ -1312,12 +1445,11 @@
           ? (p.score >= 0 ? "+" : "") + p.score.toFixed(3)
           : "—";
 
-        const metaStr = fmtMeta(p);
         card.innerHTML = `
           <div class="img-wrap">
             <img src="/api/image/${p.uuid}?size=1400" alt="${p.filename}" loading="lazy" />
             <span class="corner-tag ${isKeep ? "tag-keep" : "tag-reject"}">
-              ${isKeep ? (idx === 0 ? "★ Winner" : "Keep") : "Stage Delete"}
+              ${isKeep ? (p.rank_index === 0 ? "★ Winner" : "Keep") : "Stage Delete"}
             </span>
             <div class="card-tools">
               <button class="enlarge-btn" type="button">Enlarge</button>
@@ -1329,17 +1461,22 @@
               <span class="filename" title="${p.filename}">${p.filename}</span>
               <span class="score">${scoreStr}</span>
             </div>
-            ${metaStr ? `<div style="font-size:11px; color:var(--muted); margin-bottom:5px;">${metaStr}</div>` : ""}
+            ${metaStrOrEmpty(p)}
             <div class="badges">${badgesHtml || '<span class="badge">—</span>'}</div>
           </div>
         `;
         card.querySelector(".enlarge-btn").onclick = (e) => {
           e.stopPropagation();
-          openLightbox(detail.photos, idx);
+          openLightbox(orderedPhotos, idx);
         };
         attachZoom(card.querySelector(".img-wrap"), card.querySelector("img"));
         grid.appendChild(card);
       });
+    }
+
+    function metaStrOrEmpty(p) {
+      const m = fmtMeta(p);
+      return m ? `<div style="font-size:11px; color:var(--muted); margin-bottom:5px;">${m}</div>` : "";
     }
 
     function attachZoom(wrap, img, syncedWrap = null) {
@@ -1377,8 +1514,18 @@
 
     function computeInitialKeepers(detail) {
       if (!detail || !detail.photos || !detail.photos.length) return new Set();
-      const useAutoMulti = document.getElementById("auto-multi-toggle")?.checked !== false;
       const protectFavEdited = document.getElementById("protect-fav-edited")?.checked !== false;
+      // Junk mode: ALL photos are pre-selected for deletion (click any you want to rescue)
+      if (detail.photo_type === "junk") {
+        const kept = new Set();
+        if (protectFavEdited) {
+          detail.photos.forEach((p) => {
+            if (p.is_favorite || p.has_edits) kept.add(p.uuid);
+          });
+        }
+        return kept;
+      }
+      const useAutoMulti = document.getElementById("auto-multi-toggle")?.checked !== false;
       const strictness = document.getElementById("auto-multi-strictness")?.value || "balanced";
       const margin = STRICTNESS_MARGINS[strictness] ?? 0.49;
 
@@ -1479,9 +1626,58 @@
       }
     }
 
+    function updateReviewCardStates() {
+      document.querySelectorAll("#review-grid .card").forEach((card) => {
+        const uuid = card.dataset.uuid;
+        const isKeep = state.keepers.has(uuid);
+        const rankIdx = parseInt(card.dataset.rankIndex || "1", 10);
+        card.classList.toggle("keep", isKeep);
+        card.classList.toggle("reject", !isKeep);
+        const tag = card.querySelector(".corner-tag");
+        if (tag) {
+          tag.className = `corner-tag ${isKeep ? "tag-keep" : "tag-reject"}`;
+          tag.textContent = isKeep ? (rankIdx === 0 ? "★ Winner" : "Keep") : "Stage Delete";
+        }
+      });
+    }
+
+    async function toggleFavoritePhoto(uuid) {
+      const res = await fetch(`/api/photos/${uuid}/favorite`, { method: "POST" });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.message || "Could not update favorite.");
+        return;
+      }
+      // Update in-memory item & badge in-place without flashing <img> tags
+      const updateObj = (obj) => {
+        if (!obj || obj.uuid !== uuid) return;
+        obj.is_favorite = data.is_favorite;
+        const badges = (obj.badges || []).filter(b => b !== "Favorite");
+        if (data.is_favorite) badges.unshift("Favorite");
+        obj.badges = badges;
+      };
+      if (state.currentDetail && state.currentDetail.photos) state.currentDetail.photos.forEach(updateObj);
+      if (state.displayedPhotos) state.displayedPhotos.forEach(updateObj);
+      if (state.lbItems) state.lbItems.forEach(updateObj);
+
+      const card = document.querySelector(`#review-grid .card[data-uuid="${uuid}"]`);
+      if (card) {
+        const p = (state.displayedPhotos || []).find(x => x.uuid === uuid);
+        const badgesEl = card.querySelector(".badges");
+        if (p && badgesEl) {
+          badgesEl.innerHTML = (p.badges || []).map(b => `<span class="badge ${badgeClass(b)}">${b}</span>`).join("") || '<span class="badge">—</span>';
+        }
+      }
+      if (!document.getElementById("lightbox").classList.contains("hidden")) {
+        renderLightbox();
+      }
+      showToast(data.is_favorite ? "♥ Favorited in Apple Photos" : "Removed favorite in Apple Photos");
+    }
+
     function toggleKeeper(uuid) {
       if (state.keepers.has(uuid)) {
-        if (state.keepers.size === 1) {
+        const isJunk = state.currentDetail && state.currentDetail.photo_type === "junk";
+        if (!isJunk && state.keepers.size === 1) {
           showToast("Keep at least 1 photo per group (or press S to skip).");
           return;
         }
@@ -1489,7 +1685,8 @@
       } else {
         state.keepers.add(uuid);
       }
-      drawReviewCards();
+      // Update border & badge in-place — never destroys <img> elements, so zero flash!
+      updateReviewCardStates();
     }
 
     async function confirmDecision() {
@@ -1809,12 +2006,6 @@
       }
     }
 
-    async function syncStagingAlbum() {
-      const res = await fetch("/api/staging/sync-album", { method: "POST" });
-      const data = await res.json();
-      showToast(data.message);
-    }
-
     function showVerifyBanner(kind, html) {
       const el = document.getElementById("verify-banner");
       el.className = "";
@@ -1899,7 +2090,7 @@
       else { pollScanStatus(); requestAnimationFrame(updateAllSegmented); }
     }
 
-    function renderWeightCard(title, subtitle, weights, labels) {
+    function renderWeightCard(title, subtitle, weights, labels, confMap = null) {
       const allEntries = Object.entries(weights || {}).filter(([, v]) => Math.abs(v) >= 0.005);
       const maxAbs = Math.max(1e-6, ...allEntries.map(([, v]) => Math.abs(v)));
       const entries = allEntries
@@ -1912,11 +2103,14 @@
         const color = scaled >= 0 ? "var(--green)" : "var(--red)";
         const label = labels[k] || k;
         const sign = scaled > 0 ? "+" : "";
+        const conf = confMap && confMap[k] !== undefined ? confMap[k] : 1;
+        const barOpacity = (0.30 + 0.70 * Math.max(0, Math.min(1, conf))).toFixed(2);
+        const confLabel = conf >= 0.55 ? "Strong signal" : conf >= 0.25 ? "Learning" : "Early estimate";
         return `
-          <div style="display:grid; grid-template-columns:165px 1fr 56px; gap:8px; align-items:center; font-size:12px; padding:3px 0;">
+          <div title="${confLabel}" style="display:grid; grid-template-columns:165px 1fr 44px; gap:8px; align-items:center; font-size:12px; padding:3px 0;">
             <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span>
             <div style="background:var(--surface-2); height:8px; border-radius:2px; overflow:hidden;">
-              <div style="width:${pct}%; height:100%; background:${color};"></div>
+              <div style="width:${pct}%; height:100%; background:${color}; opacity:${barOpacity};"></div>
             </div>
             <span style="text-align:right; color:var(--muted); font-variant-numeric:tabular-nums;">${sign}${scaled}</span>
           </div>
@@ -1945,11 +2139,11 @@
         return;
       }
       summary.innerHTML =
-        `<strong>${p.total_decisions} decisions logged</strong> (${p.portrait_decisions} portrait · ${p.non_portrait_decisions} non-portrait) &nbsp;·&nbsp; ` +
-        `blend strength: <strong>${Math.round(p.universal_alpha * 100)}%</strong> (zero raw photos stored)`;
+        `<strong>${p.total_decisions} choices learned</strong> (${p.portrait_decisions} portrait · ${p.non_portrait_decisions} non-portrait) &nbsp;·&nbsp; ` +
+        `solid bars are stronger signals; faded bars are still learning.`;
       content.innerHTML =
-        renderWeightCard("Your Learned Universal Taste", "Composition, sharpness, lighting, color — all photos", p.universal_learned, data.labels) +
-        renderWeightCard("Your Learned Portrait Taste", "Smiles, eyes open, candid gaze, framing — portraits only", p.portrait_learned, data.labels);
+        renderWeightCard("General Taste", "Composition, sharpness, lighting, color — all photos", p.universal_learned, data.labels, p.universal_confidence) +
+        renderWeightCard("Portrait Taste", "Smiles, eyes open, gaze, framing — portraits only", p.portrait_learned, data.labels, p.portrait_confidence);
     }
 
     async function trainPrefs() {
@@ -2002,6 +2196,23 @@
         sel.innerHTML = opts.join("");
         if (prev) sel.value = prev;
       } catch (_) {}
+    }
+
+    function setScanMode(mode) {
+      setSegmented("sc-mode", mode);
+      const isJunk = mode === "junk";
+      document.querySelectorAll(".groups-only").forEach((el) => {
+        el.classList.toggle("hidden", isJunk);
+      });
+      const presets = document.getElementById("group-presets-bar");
+      if (presets) presets.classList.toggle("hidden", isJunk);
+      if (isJunk) {
+        const msg = document.getElementById("scan-status-msg");
+        if (msg) msg.textContent = "Finds all screenshots plus receipts, documents, and clutter.";
+      } else {
+        const msg = document.getElementById("scan-status-msg");
+        if (msg) msg.textContent = "Ready to scan.";
+      }
     }
 
     function applyScanPreset(kind) {
@@ -2061,22 +2272,170 @@
 
     let _scanPollTimer = null;
     let _wasScanning = false;
+    let _kernelTimer = null;
+    let _kernelStep = 0;
+
+    function _buildScanSheetTiles() {
+      const track = document.getElementById("scan-sheet-track");
+      const vp = document.getElementById("scan-sheet-viewport");
+      if (!track || !vp) return;
+      if (track.querySelectorAll(".sheet-tile").length === 0) {
+        // 5 visible rows x 7 cols = 35 tiles
+        const cols = 7, rows = 5;
+        let html = "";
+        for (let i = 0; i < cols * rows; i++) {
+          html += `<div class="sheet-tile"></div>`;
+        }
+        track.innerHTML = html;
+      }
+      if (!document.getElementById("scan-kernel")) {
+        const k = document.createElement("div");
+        k.className = "scan-kernel";
+        k.id = "scan-kernel";
+        vp.appendChild(k);
+      }
+    }
+
+    function _startScanAnimation() {
+      _buildScanSheetTiles();
+      const formCard = document.getElementById("scan-form-card");
+      const animCard = document.getElementById("scan-anim-card");
+      if (formCard) formCard.classList.add("hidden");
+      if (animCard) animCard.classList.remove("hidden");
+
+      const track = document.getElementById("scan-sheet-track");
+      const kernel = document.getElementById("scan-kernel");
+      const cols = 7, step = 42; // 34px tile + 8px gap
+      const maxKCol = cols - 2; // 2x2 kernel spans c..c+1 -> c in [0..5]
+      const activeRow = 1;
+      let curCol = 0;
+      let dir = 1; // Snake sweep: +1 (left->right), -1 (right->left) -> zero teleport!
+      let running = true;
+      // Store cancel hook on _kernelTimer cleanly
+      clearTimeout(_kernelTimer);
+      window._scanAnimCancel = () => { running = false; clearTimeout(_kernelTimer); };
+
+      const setMatched = (col, row = activeRow) => {
+        const tiles = track.querySelectorAll(".sheet-tile");
+        tiles.forEach((t) => t.classList.remove("matched"));
+        [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([dc, dr]) => {
+          const idx = (row + dr) * cols + (col + dc);
+          if (tiles[idx]) tiles[idx].classList.add("matched");
+        });
+      };
+
+      const moveKernel = (col, row = activeRow, durationMs = 260) => {
+        if (!kernel) return;
+        kernel.style.transition = durationMs > 0
+          ? `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`
+          : "none";
+        kernel.style.transform = `translate(${col * step}px, ${row * step}px)`;
+      };
+
+      const scheduleNext = (delayMs, fn) => {
+        clearTimeout(_kernelTimer);
+        _kernelTimer = setTimeout(() => { if (running) fn(); }, delayMs);
+      };
+
+      const scrollUpOneRow = () => {
+        const tiles = Array.from(track.querySelectorAll(".sheet-tile"));
+        // 1. Pop OUT the top row cleanly
+        for (let c = 0; c < cols; c++) {
+          const t = tiles[c];
+          if (t) setTimeout(() => { if (running) t.classList.add("exiting"); }, c * 30);
+        }
+        // 2. Append a new bottom row starting popped-out
+        const newRow = [];
+        for (let c = 0; c < cols; c++) {
+          const nt = document.createElement("div");
+          nt.className = "sheet-tile entering";
+          track.appendChild(nt);
+          newRow.push(nt);
+        }
+        // Force layout so entering/exiting states commit cleanly before animating
+        void track.offsetWidth;
+
+        // 3. Scroll track up 1 exact row while keeping the 2x2 highlight locked on activeRow
+        track.style.transition = "transform 460ms cubic-bezier(0.22, 1, 0.36, 1)";
+        track.style.transform = `translateY(-${step}px)`;
+        // Pop in new bottom row sequentially during the scroll
+        newRow.forEach((nt, c) => {
+          setTimeout(() => { if (running) nt.classList.remove("entering"); }, 80 + c * 30);
+        });
+        // Update highlighted tiles to the *incoming* row so colors stay crisp with the frame
+        setMatched(curCol, activeRow + 1);
+
+        // 4. After scroll finishes, remove exited top row and synchronously reset translateY(0)
+        scheduleNext(500, () => {
+          track.style.transition = "none";
+          for (let c = 0; c < cols; c++) {
+            const first = track.querySelector(".sheet-tile");
+            if (first) first.remove();
+          }
+          track.style.transform = "translateY(0)";
+          void track.offsetWidth; // flush reset with zero transition flicker
+          setMatched(curCol, activeRow);
+          // Reverse direction for smooth snake sweep (no jump back to col 0!)
+          dir = -dir;
+          scheduleNext(260, tick);
+        });
+      };
+
+      const tick = () => {
+        const nextCol = curCol + dir;
+        if (nextCol >= 0 && nextCol <= maxKCol) {
+          curCol = nextCol;
+          moveKernel(curCol, activeRow, 260);
+          setMatched(curCol, activeRow);
+          scheduleNext(360, tick);
+        } else {
+          scrollUpOneRow();
+        }
+      };
+
+      // Reset track to clean baseline before starting
+      track.style.transition = "none";
+      track.style.transform = "translateY(0)";
+      moveKernel(0, activeRow, 0);
+      setMatched(0, activeRow);
+      scheduleNext(420, tick);
+    }
+
+    function _stopScanAnimation() {
+      if (typeof window._scanAnimCancel === "function") {
+        window._scanAnimCancel();
+        window._scanAnimCancel = null;
+      }
+      clearTimeout(_kernelTimer);
+      clearInterval(_kernelTimer);
+      _kernelTimer = null;
+      const formCard = document.getElementById("scan-form-card");
+      const animCard = document.getElementById("scan-anim-card");
+      if (animCard) animCard.classList.add("hidden");
+      if (formCard) formCard.classList.remove("hidden");
+    }
+
     async function pollScanStatus() {
       const res = await fetch("/api/scan/status");
       const st = await res.json();
       const msgEl = document.getElementById("scan-status-msg");
+      const animMsgEl = document.getElementById("scan-anim-msg");
       const btn = document.getElementById("btn-start-scan");
       const bar = document.getElementById("scan-progress");
-      msgEl.textContent = st.message || "Ready to scan.";
+      const txt = st.message || "Ready to scan.";
+      msgEl.textContent = txt;
+      if (animMsgEl) animMsgEl.textContent = txt;
       btn.disabled = !!st.running;
       if (bar) bar.classList.toggle("hidden", !st.running);
       if (st.running) {
         _wasScanning = true;
         btn.textContent = "Scanning…";
+        if (!_kernelTimer) _startScanAnimation();
         clearTimeout(_scanPollTimer);
         _scanPollTimer = setTimeout(pollScanStatus, 1000);
       } else {
         btn.textContent = "Scan";
+        if (_kernelTimer) _stopScanAnimation();
         if (st.phase === "done") {
           await refreshStats();
           if (_wasScanning) {
@@ -2096,6 +2455,7 @@
       const limRaw = document.getElementById("sc-limit").value.trim();
       const payload = {
         library_path: document.getElementById("sc-path").value.trim(),
+        scan_mode: document.getElementById("sc-mode")?.value || "groups",
         album: document.getElementById("sc-album").value.trim() || null,
         prefix: document.getElementById("sc-prefix").value.trim() || null,
         camera: document.getElementById("sc-camera").value.trim() || null,
@@ -2117,20 +2477,28 @@
       const data = await res.json();
       if (data.ok) {
         _wasScanning = true;
-        const bar = document.getElementById("scan-progress");
-        if (bar) bar.classList.remove("hidden");
+        _startScanAnimation();
       }
       showToast(data.message);
       pollScanStatus();
     }
 
     document.addEventListener("keydown", (e) => {
+      // Never intercept typing inside text inputs / selects / textareas
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+
       const lbOpen = !document.getElementById("lightbox").classList.contains("hidden");
       if (lbOpen) {
         if (e.key === "Escape" || e.key === " ") { e.preventDefault(); closeLightbox(); }
-        else if (e.key === "ArrowLeft") lightboxStep(-1);
-        else if (e.key === "ArrowRight") lightboxStep(1);
-        else if (e.key.toLowerCase() === "k") lightboxToggleKeep();
+        else if (e.key === "ArrowLeft") { e.preventDefault(); lightboxStep(-1); }
+        else if (e.key === "ArrowRight") { e.preventDefault(); lightboxStep(1); }
+        else if (e.key.toLowerCase() === "k") { e.preventDefault(); lightboxToggleKeep(); }
+        else if (e.key.toLowerCase() === "f") {
+          e.preventDefault();
+          const item = state.lbItems[state.lbIndex];
+          if (item) toggleFavoritePhoto(item.uuid);
+        }
         return;
       }
       if (state.tab === "verify") {
@@ -2162,15 +2530,22 @@
       if (state.tab !== "review" || !state.currentDetail) return;
       if (e.key === "Enter") { e.preventDefault(); confirmDecision(); }
       else if (e.key === " ") { e.preventDefault(); openLightbox(state.currentDetail.photos, 0); }
-      else if (e.key.toLowerCase() === "s") skipCurrentGroup();
-      else if (e.key.toLowerCase() === "a") keepAllInGroup();
-      else if (e.key.toLowerCase() === "d") deleteAllInGroup();
-      else if (e.key === "ArrowLeft") prevGroup();
-      else if (e.key === "ArrowRight") nextGroup();
+      else if (e.key.toLowerCase() === "s") { e.preventDefault(); skipCurrentGroup(); }
+      else if (e.key.toLowerCase() === "a") { e.preventDefault(); keepAllInGroup(); }
+      else if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        const targetUuid = window._lastHoveredReviewUuid || (state.displayedPhotos && state.displayedPhotos[0]?.uuid);
+        if (targetUuid) toggleFavoritePhoto(targetUuid);
+      }
+      else if (e.key.toLowerCase() === "d") { e.preventDefault(); deleteAllInGroup(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); prevGroup(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); nextGroup(); }
       else if (/^[1-9]$/.test(e.key)) {
+        const list = state.displayedPhotos || state.currentDetail.photos;
         const idx = parseInt(e.key, 10) - 1;
-        if (idx < state.currentDetail.photos.length) {
-          toggleKeeper(state.currentDetail.photos[idx].uuid);
+        if (idx < list.length) {
+          e.preventDefault();
+          toggleKeeper(list[idx].uuid);
         }
       }
     });
@@ -2200,6 +2575,8 @@
         if (saved) {
           document.getElementById("size-slider").value = saved;
           setPreviewSize(saved);
+        } else {
+          setPreviewSize(document.getElementById("size-slider").value);
         }
         const savedMulti = localStorage.getItem("keeper_auto_multi");
         if (savedMulti !== null) {

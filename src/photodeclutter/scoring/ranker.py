@@ -46,6 +46,7 @@ PORTRAIT_DEFAULT_WEIGHTS: dict[str, float] = {
     "headroom_score": 0.08,
     "group_overlap_penalty": -0.15,
     "smile_score_mean": 0.20,
+    "laughter_score_mean": 0.14,
     "awkward_mouth_penalty": -0.12,
     "gaze_forward_score": 0.04,
     "all_looking_forward_min": 0.05,
@@ -179,6 +180,8 @@ def rank_group(
                 badges.append("Blink detected")
             elif it.portrait.get("eyes_open_min", 0.0) >= 0.60:
                 badges.append("Eyes open")
+            if it.portrait.get("laughter_score_mean", 0.0) >= 0.30:
+                badges.append("Laughter")
 
         ranked.append(
             RankedPhoto(

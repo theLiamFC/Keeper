@@ -1,12 +1,14 @@
-"""Privacy-preserving split preference learning (Bradley-Terry pairwise logistic regression).
+"""Privacy-preserving Bayesian Bradley-Terry preference learning (Laplace approximation).
 
-Learns separate universal (all photos) and portrait (people photos) weight vectors
-strictly from anonymized numerical feature differences — zero raw photos stored.
+Maintains a Gaussian posterior N(mu, Sigma) over separate universal (all photos) and
+portrait (people photos) weight vectors, anchored on a prior centered at default weights.
+Zero raw photos or crops are ever stored.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -57,6 +59,7 @@ HUMAN_LABELS: dict[str, str] = {
     "headroom_score": "Headroom framing",
     "group_overlap_penalty": "Group overlap",
     "smile_score_mean": "Smiles",
+    "laughter_score_mean": "Laughter",
     "awkward_mouth_penalty": "Mid-speech / open mouth",
     "gaze_forward_score": "Looking at camera (avg)",
     "all_looking_forward_min": "Everyone looking at camera",
@@ -64,74 +67,129 @@ HUMAN_LABELS: dict[str, str] = {
 }
 
 
-def _fit_pairwise_logistic(
+def posterior_win_probability(
+    delta: np.ndarray,
+    mu: np.ndarray,
+    cov: np.ndarray,
+) -> float:
+    """Bayesian predictive win probability P(w > l | D) via probit approximation."""
+    mean = float(np.dot(mu, delta))
+    var = max(0.0, float(delta @ cov @ delta))
+    scale = math.sqrt(1.0 + (math.pi / 8.0) * var)
+    z = max(-20.0, min(20.0, mean / scale))
+    return 1.0 / (1.0 + math.exp(-z))
+
+
+def _fit_bayesian_bradley_terry(
     deltas: np.ndarray,
-    l2_reg: float = 1.5,
-    lr: float = 0.25,
-    steps: int = 400,
-) -> np.ndarray:
-    """Fit L2-regularized symmetric Bradley-Terry logistic regression (no intercept)."""
+    prior_mean: np.ndarray,
+    prior_std: float = 0.50,
+    noise_eps: float = 0.05,
+    delta_clip: float = 3.0,
+    steps: int = 30,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fit robust Bayesian Bradley-Terry posterior N(mu, Sigma) via Newton-Raphson + Laplace.
+
+    Includes:
+      - Standardized delta clipping [-delta_clip, +delta_clip] against extreme feature outliers.
+      - Symmetric label-noise tolerance (noise_eps) so misclassified blinks/labels don't distort weights.
+
+    Returns (mu, stds, confidence_per_feature).
+    """
+    d = prior_mean.shape[0]
+    prior_var = float(prior_std ** 2)
+    prior_prec = np.eye(d, dtype=np.float64) / prior_var
+
     if deltas.shape[0] == 0:
-        return np.zeros(deltas.shape[1], dtype=np.float64)
+        stds = np.full(d, prior_std, dtype=np.float64)
+        return prior_mean.copy(), stds, np.zeros(d, dtype=np.float64)
 
-    # Standardize each feature delta by its std so weights are comparable
-    stds = np.std(deltas, axis=0)
-    stds = np.where(stds < 1e-6, 1.0, stds)
-    X = deltas / stds
+    # Standardize using RMS magnitude so constant-delta features (e.g., always +0.7) stay properly scaled
+    raw_rms = np.sqrt(np.mean(deltas ** 2, axis=0))
+    scale = np.where(raw_rms < 1e-6, 1.0, raw_rms)
+    X = np.clip(deltas / scale, -delta_clip, delta_clip)
 
-    # Symmetric augmentation: (+delta -> 1) and (-delta -> 0)
+    # Symmetric augmentation stabilizes finite-sample posteriors without bias
     X_sym = np.vstack([X, -X])
     y_sym = np.concatenate([np.ones(X.shape[0]), np.zeros(X.shape[0])])
 
-    n, d = X_sym.shape
-    w = np.zeros(d, dtype=np.float64)
+    def _robust_grad_and_w(z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        sig = 1.0 / (1.0 + np.exp(-np.clip(z, -20.0, 20.0)))
+        sig_prime = sig * (1.0 - sig)
+        # Noisy probability: P(y=1|z) = (1 - eps) * sig + eps / 2
+        p1 = (1.0 - noise_eps) * sig + 0.5 * noise_eps
+        p_obs = np.where(y_sym > 0.5, p1, 1.0 - p1)
+        sign = np.where(y_sym > 0.5, -1.0, 1.0)
+        # Exact gradient wrt logit z: vanishes smoothly on extreme outlier contradictions
+        g_z = sign * (1.0 - noise_eps) * sig_prime / np.maximum(p_obs, 1e-9)
+        # Positive Gauss-Newton curvature keeps Hessian strictly positive-definite
+        w_gn = np.maximum(1e-9, ((1.0 - noise_eps) * sig_prime) ** 2 / np.maximum(p1 * (1.0 - p1), 1e-9))
+        return g_z, w_gn
 
+    mu = prior_mean.copy()
     for _ in range(steps):
-        logits = np.clip(X_sym @ w, -20.0, 20.0)
-        probs = 1.0 / (1.0 + np.exp(-logits))
-        grad = (X_sym.T @ (probs - y_sym)) / n + (l2_reg / max(1, n)) * w
-        w -= lr * grad
+        g_z, w_diag = _robust_grad_and_w(X_sym @ mu)
+        grad = 0.5 * (X_sym.T @ g_z) + prior_prec @ (mu - prior_mean)
+        hess = 0.5 * (X_sym.T * w_diag) @ X_sym + prior_prec
+        try:
+            step = np.linalg.solve(hess, grad)
+        except np.linalg.LinAlgError:
+            break
+        mu -= 0.7 * step
+        if float(np.max(np.abs(step))) < 1e-5:
+            break
 
-    # Rescale weight magnitude to match typical default weight range (~0..0.45)
-    max_abs = float(np.max(np.abs(w)))
-    if max_abs > 1e-6:
-        w = w * (0.40 / max_abs)
-    return w
+    # Final Laplace covariance: Sigma = H(mu)^{-1}
+    _, w_diag = _robust_grad_and_w(X_sym @ mu)
+    hess = 0.5 * (X_sym.T * w_diag) @ X_sym + prior_prec
+    try:
+        cov = np.linalg.inv(hess)
+    except np.linalg.LinAlgError:
+        cov = np.linalg.pinv(hess)
+
+    post_vars = np.maximum(1e-9, np.diag(cov))
+    post_stds = np.sqrt(post_vars)
+    # Confidence = relative uncertainty reduction vs. prior (0 = uninformative, 1 = very certain)
+    confidence = np.clip(1.0 - (post_stds / prior_std), 0.0, 1.0)
+    return mu, post_stds, confidence
 
 
-def _train_model_for_keys(
+def _train_bayesian_model(
     pairs: list[tuple[dict[str, float], dict[str, float]]],
     keys: list[str],
     default_weights: dict[str, float],
-    blend_full_at: int = 60,
-) -> tuple[dict[str, float], dict[str, float], float]:
-    """Return (learned_weights, blended_weights, alpha)."""
-    if len(pairs) < 5:
-        return {}, dict(default_weights), 0.0
+    prior_std: float = 0.50,
+) -> tuple[dict[str, float], dict[str, float], dict[str, float], float]:
+    """Return (posterior_mean, posterior_std, confidence, avg_confidence)."""
+    prior_mean = np.array([float(default_weights.get(k, 0.0)) for k in keys], dtype=np.float64)
 
-    rows = []
-    for w_feat, l_feat in pairs:
-        rows.append([float(w_feat.get(k, 0.0)) - float(l_feat.get(k, 0.0)) for k in keys])
+    if len(pairs) < 3:
+        return (
+            {k: round(float(prior_mean[i]), 4) for i, k in enumerate(keys)},
+            {k: round(prior_std, 4) for k in keys},
+            {k: 0.0 for k in keys},
+            0.0,
+        )
+
+    rows = [
+        [float(w_f.get(k, 0.0)) - float(l_f.get(k, 0.0)) for k in keys]
+        for w_f, l_f in pairs
+    ]
     deltas = np.asarray(rows, dtype=np.float64)
 
-    weights_arr = _fit_pairwise_logistic(deltas)
-    learned = {k: round(float(weights_arr[i]), 4) for i, k in enumerate(keys)}
-    alpha = min(1.0, len(pairs) / float(blend_full_at))
-
-    blended: dict[str, float] = {}
-    for k in keys:
-        d_val = float(default_weights.get(k, 0.0))
-        l_val = learned.get(k, 0.0)
-        blended[k] = round((1.0 - alpha) * d_val + alpha * l_val, 4)
-
-    return learned, blended, round(alpha, 3)
+    mu, stds, conf = _fit_bayesian_bradley_terry(deltas, prior_mean, prior_std=prior_std)
+    mean_dict = {k: round(float(mu[i]), 4) for i, k in enumerate(keys)}
+    std_dict = {k: round(float(stds[i]), 4) for i, k in enumerate(keys)}
+    conf_dict = {k: round(float(conf[i]), 3) for i, k in enumerate(keys)}
+    avg_conf = round(float(np.mean(conf)), 3)
+    return mean_dict, std_dict, conf_dict, avg_conf
 
 
 def train_preferences_from_db(
     db_path: Path | str,
     prefs_path: Path | str = DEFAULT_PREFS_PATH,
 ) -> dict[str, Any]:
-    """Train split θ_universal and θ_portrait models from SQLite preference_decisions."""
+    """Update split Bayesian Bradley-Terry posteriors from SQLite preference_decisions."""
     conn = sqlite3.connect(str(Path(db_path).expanduser()))
     conn.row_factory = sqlite3.Row
     try:
@@ -151,33 +209,44 @@ def train_preferences_from_db(
         if r["photo_type"] == "portrait":
             portrait_pairs.append((w_f, l_f))
 
-    # Include extra symmetric composition features so the model can learn left/right third vs center
     universal_keys = list(
         dict.fromkeys(
             list(UNIVERSAL_DEFAULT_WEIGHTS.keys())
-            + ["center_bias_x", "left_third_affinity", "right_third_affinity", "rule_of_thirds_y", "warmth_wb_bias"]
+            + [
+                "center_bias_x",
+                "left_third_affinity",
+                "right_third_affinity",
+                "rule_of_thirds_y",
+                "warmth_wb_bias",
+            ]
         )
     )
     portrait_keys = list(PORTRAIT_DEFAULT_WEIGHTS.keys())
 
-    u_learned, u_blended, u_alpha = _train_model_for_keys(
+    u_mu, u_std, u_conf, u_avg_conf = _train_bayesian_model(
         all_pairs, universal_keys, UNIVERSAL_DEFAULT_WEIGHTS
     )
-    p_learned, p_blended, p_alpha = _train_model_for_keys(
+    p_mu, p_std, p_conf, p_avg_conf = _train_bayesian_model(
         portrait_pairs, portrait_keys, PORTRAIT_DEFAULT_WEIGHTS
     )
 
     payload: dict[str, Any] = {
+        "method": "bayesian_bradley_terry_laplace",
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "total_decisions": len(all_pairs),
         "portrait_decisions": len(portrait_pairs),
         "non_portrait_decisions": len(all_pairs) - len(portrait_pairs),
-        "universal_alpha": u_alpha,
-        "portrait_alpha": p_alpha,
-        "universal_learned": u_learned,
-        "universal_blended": u_blended,
-        "portrait_learned": p_learned,
-        "portrait_blended": p_blended,
+        # Compatibility with existing UI display
+        "universal_alpha": u_avg_conf,
+        "portrait_alpha": p_avg_conf,
+        "universal_learned": u_mu,
+        "universal_blended": u_mu,
+        "universal_std": u_std,
+        "universal_confidence": u_conf,
+        "portrait_learned": p_mu,
+        "portrait_blended": p_mu,
+        "portrait_std": p_std,
+        "portrait_confidence": p_conf,
     }
 
     target = Path(prefs_path).expanduser()
@@ -201,12 +270,12 @@ def load_preferences(prefs_path: Path | str = DEFAULT_PREFS_PATH) -> dict[str, A
 def load_blended_weights(
     prefs_path: Path | str = DEFAULT_PREFS_PATH,
 ) -> tuple[dict[str, float], dict[str, float]]:
-    """Return (universal_weights, portrait_weights) blending learned taste when available."""
+    """Return posterior mean weights (automatically regularized toward prior defaults)."""
     prefs = load_preferences(prefs_path)
     if not prefs:
         return dict(UNIVERSAL_DEFAULT_WEIGHTS), dict(PORTRAIT_DEFAULT_WEIGHTS)
-    u = prefs.get("universal_blended") or dict(UNIVERSAL_DEFAULT_WEIGHTS)
-    p = prefs.get("portrait_blended") or dict(PORTRAIT_DEFAULT_WEIGHTS)
+    u = prefs.get("universal_blended") or prefs.get("universal_learned") or dict(UNIVERSAL_DEFAULT_WEIGHTS)
+    p = prefs.get("portrait_blended") or prefs.get("portrait_learned") or dict(PORTRAIT_DEFAULT_WEIGHTS)
     return u, p
 
 

@@ -26,6 +26,7 @@ class ApplePhotosAdapter(LibraryAdapter):
         min_size_mb: float = 0.0,
         album_filter: str | None = None,
         sort_order: str = "newest",
+        exclude_uuids: set[str] | None = None,
     ) -> Iterator[PhotoRecord]:
         try:
             import osxphotos
@@ -57,11 +58,17 @@ class ApplePhotosAdapter(LibraryAdapter):
 
         count = 0
         for photo in photos:
+            if exclude_uuids and str(photo.uuid) in exclude_uuids:
+                continue
             if getattr(photo, "intrash", False) or getattr(photo, "hidden", False):
                 continue
-            if exclude_shared and (
-                getattr(photo, "shared", False) or getattr(photo, "syndicated", False)
-            ):
+            # Skip Messages / "Shared with You" (syndicated) and read-only Shared Albums
+            # (shared=True and shared_library=False -> PhotoKit returns canDelete=False).
+            # Personal iCloud Library AND editable iCloud Shared Library photos are kept!
+            is_readonly_shared_album = bool(getattr(photo, "shared", False)) and not bool(
+                getattr(photo, "shared_library", False)
+            )
+            if exclude_shared and (is_readonly_shared_album or getattr(photo, "syndicated", False)):
                 continue
             if album_needle:
                 if album_needle in {"imports", "import"}:
@@ -151,6 +158,7 @@ class ApplePhotosAdapter(LibraryAdapter):
                     "albums": list(getattr(photo, "albums", None) or []),
                     "iscloudasset": bool(getattr(photo, "iscloudasset", False)),
                     "live_photo": bool(getattr(photo, "live_photo", False)),
+                    "is_screenshot": bool(getattr(photo, "screenshot", False)),
                     "location": location_str,
                 },
             )

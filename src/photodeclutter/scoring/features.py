@@ -223,7 +223,11 @@ def _compute_portrait_features(
         "headroom_score": float(sum(headroom_scores) / len(headroom_scores)),
         "group_overlap_penalty": float(min(1.0, max_iou / 0.25)),
         "smile_score_mean": float(sum(f.smile_proxy for f in faces) / len(faces)),
-        "awkward_mouth_penalty": float(max(f.mouth_openness for f in faces)),
+        "laughter_score_mean": float(sum(f.smile_proxy * f.mouth_openness for f in faces) / len(faces)),
+        # Only penalize open mouth as mid-speech when NOT smiling (avoids penalizing big laughs!)
+        "awkward_mouth_penalty": float(
+            max((f.mouth_openness for f in faces if f.smile_proxy < 0.45), default=0.0)
+        ),
         "gaze_forward_score": float(sum(gaze_scores) / len(gaze_scores)),
         "all_looking_forward_min": float(min(gaze_scores)),
         "lead_room_score": float(sum(lead_room_scores) / len(lead_room_scores)),

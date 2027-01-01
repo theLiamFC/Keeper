@@ -34,9 +34,19 @@ def _wait_for_server(url: str, timeout: float = 15.0) -> None:
             time.sleep(0.1)
 
 
+def _default_db_path() -> Path:
+    import sys
+
+    if getattr(sys, "frozen", False):
+        data_dir = Path.home() / "Library" / "Application Support" / "Keeper"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        return data_dir / "photodeclutter.db"
+    return Path("data/photodeclutter.db")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="keeper-desktop")
-    parser.add_argument("--db", default="data/photodeclutter.db")
+    parser.add_argument("--db", default=str(_default_db_path()))
     parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args(argv)
 

@@ -317,3 +317,64 @@ def delete_verified_photos(
         message=msg,
         deleted_uuids=deleted_uuids,
     )
+
+
+def set_photo_favorite(photo: PhotoRecord, favorite: bool) -> ActionResult:
+    """Toggle Apple Photos Favorite (heart) via official PhotoKit."""
+    if photo.library_type != "apple_photos":
+        return ActionResult(
+            ok=True,
+            count=1,
+            skipped=0,
+            message=f"{'Favorited' if favorite else 'Unfavorited'} {photo.filename} locally.",
+        )
+
+    ok_auth, auth_err = _ensure_photokit_auth()
+    if not ok_auth:
+        return ActionResult(ok=False, count=0, skipped=1, message=auth_err)
+
+    try:
+        import Photos
+
+        lids = _local_ids([photo])
+        assets = Photos.PHAsset.fetchAssetsWithLocalIdentifiers_options_(lids, None)
+        if int(assets.count()) == 0:
+            return ActionResult(
+                ok=False,
+                count=0,
+                skipped=1,
+                message="Photo not found in Photos library.",
+            )
+        asset = assets.objectAtIndex_(0)
+        done = threading.Event()
+        outcome: dict[str, object] = {"ok": False, "err": None}
+
+        def _changes() -> None:
+            req = Photos.PHAssetChangeRequest.changeRequestForAsset_(asset)
+            req.setFavorite_(bool(favorite))
+
+        def _completion(success: bool, error: object) -> None:
+            outcome["ok"] = bool(success)
+            outcome["err"] = str(error) if error is not None else None
+            done.set()
+
+        Photos.PHPhotoLibrary.sharedPhotoLibrary().performChanges_completionHandler_(
+            _changes, _completion
+        )
+        if not done.wait(timeout=30.0):
+            return ActionResult(ok=False, count=0, skipped=1, message="Timed out updating favorite.")
+        if not outcome["ok"]:
+            return ActionResult(
+                ok=False,
+                count=0,
+                skipped=1,
+                message=f"Could not update favorite: {outcome['err']}",
+            )
+        return ActionResult(
+            ok=True,
+            count=1,
+            skipped=0,
+            message=f"{'Favorited' if favorite else 'Unfavorited'} {photo.filename} in Apple Photos.",
+        )
+    except Exception as exc:
+        return ActionResult(ok=False, count=0, skipped=1, message=f"Favorite update failed: {exc}")

@@ -54,12 +54,18 @@ def test_preference_learner_discovers_smile_and_candid_taste(tmp_path: Path) -> 
     conn.close()
 
     res = train_preferences_from_db(db_path, prefs_path=prefs_path)
+    assert res["method"] == "bayesian_bradley_terry_laplace"
     assert res["total_decisions"] == 40
     assert res["portrait_decisions"] == 40
     assert res["universal_learned"]["rule_of_thirds_x"] > 0
     assert res["universal_learned"]["center_bias_x"] < 0
     assert res["portrait_learned"]["smile_score_mean"] > 0
     assert res["portrait_learned"]["gaze_forward_score"] < 0
+    # Traits that varied in decisions should gain positive Bayesian confidence
+    assert res["universal_confidence"]["rule_of_thirds_x"] > 0.05
+    assert res["portrait_confidence"]["smile_score_mean"] > 0.05
+    # Unobserved trait stays anchored at prior with near-zero confidence
+    assert res["universal_confidence"]["horizon_tilt_abs"] < res["universal_confidence"]["rule_of_thirds_x"]
 
     u_w, p_w = load_blended_weights(prefs_path)
     assert "rule_of_thirds_x" in u_w
