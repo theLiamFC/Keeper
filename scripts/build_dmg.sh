@@ -30,6 +30,8 @@ rm -rf build dist/Keeper dist/Keeper.app dist/Keeper.dmg
   --paths "src" \
   --add-data "src/photodeclutter/web/static:photodeclutter/web/static" \
   --collect-all "osxphotos" \
+  --collect-all "bitstring" \
+  --collect-all "bitarray" \
   --collect-all "photoscript" \
   --collect-all "makelive" \
   --collect-all "utitools" \
@@ -39,6 +41,7 @@ rm -rf build dist/Keeper dist/Keeper.app dist/Keeper.dmg
   --collect-all "webview" \
   --collect-data "certifi" \
   --collect-data "tzdata" \
+  --collect-data "textx" \
   --collect-data "transformers" \
   --collect-submodules "photodeclutter" \
   --hidden-import "PIL._tkinter_finder" \
@@ -47,7 +50,13 @@ rm -rf build dist/Keeper dist/Keeper.app dist/Keeper.dmg
   --hidden-import "Photos" \
   --hidden-import "Quartz" \
   --hidden-import "Foundation" \
+  --hidden-import "AppKit" \
+  --hidden-import "WebKit" \
   --hidden-import "safetensors" \
+  --hidden-import "safetensors.torch" \
+  --hidden-import "transformers.models.dinov2" \
+  --hidden-import "transformers.models.dinov2.modeling_dinov2" \
+  --hidden-import "transformers.models.dinov2.image_processing_dinov2" \
   --hidden-import "uvicorn.logging" \
   --hidden-import "uvicorn.loops.auto" \
   --hidden-import "uvicorn.protocols.http.auto" \

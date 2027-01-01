@@ -35,7 +35,8 @@ class ApplePhotosAdapter(LibraryAdapter):
             import osxphotos
         except ImportError as exc:
             raise RuntimeError(
-                "osxphotos is required to read Apple Photos libraries. Install with: pip install osxphotos"
+                f"Failed to import osxphotos ({exc}). "
+                "Install with: pip install osxphotos"
             ) from exc
 
         if not self.library_path.exists():

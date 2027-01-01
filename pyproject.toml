@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "photodeclutter"
-version = "0.9.2"
+version = "0.9.3"
 description = "100% local, zero-cost photoshoot & burst declutterer for Apple Photos and iPhoto on Apple Silicon."
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -32,6 +32,9 @@ phase3 = [
     "fastapi>=0.111",
     "uvicorn>=0.30",
     "photoscript>=0.4",
+    "pyobjc-framework-Photos>=10.0",
+    "pyobjc-framework-Vision>=10.0",
+    "pyobjc-framework-Quartz>=10.0",
 ]
 desktop = [
     "pywebview>=5.0",
