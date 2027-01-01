@@ -280,3 +280,68 @@ def test_critical_packaging_assets_exist() -> None:
             continue  # optional in minimal test envs
         asset = Path(spec.origin).parent / rel
         assert asset.is_file(), f"Missing bundled asset: {asset}"
+
+
+def test_iter_photos_extends_past_limit_to_avoid_splitting_burst(tmp_path: Path) -> None:
+    # Photos b1..b4 are 5s apart (same burst); b5 is 2 hours later (separate session)
+    burst_photos = [
+        SimpleNamespace(
+            uuid=f"b{i}",
+            filename=f"B{i}.JPG",
+            original_filename=f"B{i}.JPG",
+            date=datetime(2026, 7, 1, 12, 0, i * 5),
+            path=None,
+            path_derivatives=[],
+            intrash=False,
+            hidden=False,
+            shared=False,
+            shared_library=False,
+            syndicated=False,
+            albums=[],
+            import_info=None,
+            exif_info=None,
+        )
+        for i in range(1, 5)
+    ]
+    burst_photos.append(
+        SimpleNamespace(
+            uuid="b5",
+            filename="B5.JPG",
+            original_filename="B5.JPG",
+            date=datetime(2026, 7, 1, 15, 0, 0),
+            path=None,
+            path_derivatives=[],
+            intrash=False,
+            hidden=False,
+            shared=False,
+            shared_library=False,
+            syndicated=False,
+            albums=[],
+            import_info=None,
+            exif_info=None,
+        )
+    )
+
+    class _BurstDB:
+        def __init__(self, _path: str) -> None:
+            pass
+
+        def photos(self, **_kwargs):
+            return burst_photos
+
+    lib = tmp_path / "Photos Library.photoslibrary"
+    lib.mkdir()
+    adapter = ApplePhotosAdapter(lib)
+
+    with patch.dict("sys.modules", {"osxphotos": SimpleNamespace(PhotosDB=_BurstDB)}):
+        # limit=2 cuts mid-burst; with extend_for_time_gap_seconds=120 it includes b1..b4 and stops before b5
+        uuids = [
+            p.uuid
+            for p in adapter.iter_photos(
+                limit=2,
+                sort_order="oldest",
+                extend_for_time_gap_seconds=120.0,
+            )
+        ]
+        assert uuids == ["b1", "b2", "b3", "b4"]
+

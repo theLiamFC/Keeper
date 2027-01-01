@@ -13,6 +13,8 @@ Planned features and improvements for future versions.
 
 ## Remaining
 
+- [x] **Bug: batch boundary can split a burst across scans** — **Ease: `4/5`** *(fixed with `extend_for_time_gap_seconds` in `apple_photos.py`, capped at `+50` photos)*
+
 - **Reduce application size** — **Ease: `2/5`**
   - The current PyInstaller DMG bundles all of PyTorch + `transformers` (making it large). Replacing PyTorch/transformers inference with an **ONNX Runtime** or **CoreML** export of `dinov2-small` (or pruning unused PyTorch/CUDA/test files from the bundle) can shrink the download dramatically.
 

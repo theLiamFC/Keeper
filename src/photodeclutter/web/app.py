@@ -612,6 +612,7 @@ def create_app(
                             end_date=body.end_date or None,
                             sort_order=body.sort_order,
                             exclude_uuids=already_done if already_done else None,
+                            extend_for_time_gap_seconds=None if body.scan_mode == "junk" else body.time_window,
                         )
                     )
                 else:
@@ -720,6 +721,7 @@ def create_app(
                                         end_date=body.end_date or None,
                                         sort_order=body.sort_order,
                                         exclude_uuids=already_done if already_done else None,
+                                        extend_for_time_gap_seconds=body.time_window,
                                     )
                                 )
                             else:

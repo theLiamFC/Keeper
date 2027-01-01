@@ -30,6 +30,8 @@ class ApplePhotosAdapter(LibraryAdapter):
         end_date: str | None = None,
         sort_order: str = "newest",
         exclude_uuids: set[str] | None = None,
+        extend_for_time_gap_seconds: float | None = None,
+        max_extend: int = 50,
     ) -> Iterator[PhotoRecord]:
         try:
             import osxphotos
@@ -63,6 +65,7 @@ class ApplePhotosAdapter(LibraryAdapter):
         end_d = date.fromisoformat(end_date.strip()) if end_date and end_date.strip() else None
 
         count = 0
+        last_dt = None
         for photo in photos:
             if exclude_uuids and str(photo.uuid) in exclude_uuids:
                 continue
@@ -134,6 +137,20 @@ class ApplePhotosAdapter(LibraryAdapter):
             if dt is not None and dt.tzinfo is not None:
                 dt = dt.replace(tzinfo=None)
 
+            # Avoid splitting a burst/photoshoot across batch boundaries: once `limit`
+            # is reached, keep extending (up to `max_extend`) only while consecutive
+            # photos remain within `extend_for_time_gap_seconds`.
+            if limit is not None and count >= limit:
+                can_extend = (
+                    extend_for_time_gap_seconds is not None
+                    and (count - limit) < max_extend
+                    and last_dt is not None
+                    and dt is not None
+                    and abs((dt - last_dt).total_seconds()) <= extend_for_time_gap_seconds
+                )
+                if not can_extend:
+                    break
+
             in_user_albums = bool(getattr(photo, "albums", None))
 
             location_str: str | None = None
@@ -179,5 +196,4 @@ class ApplePhotosAdapter(LibraryAdapter):
             )
 
             count += 1
-            if limit is not None and count >= limit:
-                break
+            last_dt = dt
