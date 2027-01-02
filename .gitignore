@@ -22,3 +22,6 @@ learned_preferences.json
 Keeper.app/
 .DS_Store
 *.icns
+
+# Local A/B test photos & experiment outputs (never commit personal photos!)
+experiments/

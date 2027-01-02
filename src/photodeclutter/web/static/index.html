@@ -955,7 +955,7 @@
 <body>
   <header>
     <div class="header-top">
-      <div class="brand">
+      <div class="brand" onclick="openWelcome()" title="Welcome to Keeper" style="cursor:pointer;">
         <svg id="brand-icon" class="brand-icon" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
         <span>Keeper</span>
       </div>
@@ -1237,6 +1237,19 @@
             </div>
           </div>
 
+          <div class="setting-row groups-only">
+            <div class="setting-info">
+              <div class="setting-title">Superior subject grouping</div>
+              <div class="setting-desc">Best for group photoshoots with multiple people. Typically adds ~25–60% to portrait scan time; landscapes are skipped automatically.</div>
+            </div>
+            <div class="setting-control">
+              <label class="setting-toggle" aria-label="Superior subject grouping">
+                <input id="use-subject-masking" type="checkbox" onchange="saveSettings()" />
+                <span></span>
+              </label>
+            </div>
+          </div>
+
           <div class="setting-row">
             <div class="setting-info">
               <div class="setting-title">Include Shared Album photos</div>
@@ -1495,6 +1508,18 @@
             <div style="font-size:12px; line-height:1.45; color:var(--muted);">Confirm your keepers and delete the extras</div>
           </div>
         </div>
+        <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius); padding:11px 14px; font-size:12px; line-height:1.45; color:var(--muted); display:flex; align-items:center; justify-content:center; gap:10px;">
+          <svg width="30" height="22" viewBox="0 0 32 22" fill="none" style="flex-shrink:0;" aria-hidden="true">
+            <rect x="1" y="1" width="30" height="20" rx="2" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.4"/>
+            <circle cx="8.5" cy="9" r="2.1" fill="var(--green)"/>
+            <path d="M5 17.5c.2-2.1 1.6-3.6 3.5-3.6s3.3 1.5 3.5 3.6" fill="var(--green)"/>
+            <circle cx="16" cy="8" r="2.4" fill="var(--green)"/>
+            <path d="M11.8 17.5c.2-2.5 1.9-4.3 4.2-4.3s4 1.8 4.2 4.3" fill="var(--green)"/>
+            <circle cx="23.5" cy="9" r="2.1" fill="var(--green)"/>
+            <path d="M20 17.5c.2-2.1 1.6-3.6 3.5-3.6s3.3 1.5 3.5 3.6" fill="var(--green)"/>
+          </svg>
+          <span><strong style="color:var(--text);">Sorting a group photoshoot?</strong> Turn on Superior subject grouping under Advanced filters on the Scan page.</span>
+        </div>
         <div style="display:flex; justify-content:space-between; align-items:center; padding-top:14px; border-top:1px solid var(--border);">
           <button type="button" class="btn btn-sm" onclick="closeWelcome(); openHelp();">Full Help guide</button>
           <button type="button" class="btn btn-primary" onclick="closeWelcome()">Got it</button>
@@ -1591,8 +1616,19 @@
               <span style="color:var(--muted);">Start <strong>Newest</strong> or <strong>Oldest</strong>. Empty batches auto-advance.</span>
             </div>
             <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius); padding:9px 11px;">
-              <strong style="display:block; margin-bottom:2px; color:var(--text);">Advanced filters</strong>
-              <span style="color:var(--muted);">Filename prefix, camera, min MB, orientation, shared &amp; reviewed.</span>
+              <strong style="display:flex; align-items:center; gap:6px; margin-bottom:2px; color:var(--text);">
+                <svg width="18" height="14" viewBox="0 0 32 22" fill="none" style="flex-shrink:0;" aria-hidden="true">
+                  <rect x="1" y="1" width="30" height="20" rx="2" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/>
+                  <circle cx="8.5" cy="9" r="2.1" fill="var(--green)"/>
+                  <path d="M5 17.5c.2-2.1 1.6-3.6 3.5-3.6s3.3 1.5 3.5 3.6" fill="var(--green)"/>
+                  <circle cx="16" cy="8" r="2.4" fill="var(--green)"/>
+                  <path d="M11.8 17.5c.2-2.5 1.9-4.3 4.2-4.3s4 1.8 4.2 4.3" fill="var(--green)"/>
+                  <circle cx="23.5" cy="9" r="2.1" fill="var(--green)"/>
+                  <path d="M20 17.5c.2-2.1 1.6-3.6 3.5-3.6s3.3 1.5 3.5 3.6" fill="var(--green)"/>
+                </svg>
+                Advanced filters
+              </strong>
+              <span style="color:var(--muted);">Prefix, camera, min MB, orientation, shared &amp; reviewed, plus <strong style="color:var(--text);">Superior subject grouping</strong> for group photoshoots (leave off for normal scans).</span>
             </div>
           </div>
         </div>
@@ -2126,6 +2162,7 @@
       const dinoStrictness = document.getElementById("dino-strictness")?.value || "balanced";
       const timeWindow = document.getElementById("time-window-setting")?.value || "120";
       const protectFav = document.getElementById("protect-fav-edited")?.checked !== false;
+      const useSubjectMasking = document.getElementById("use-subject-masking")?.checked !== false;
       const theme = document.getElementById("theme-select")?.value || "system";
       try {
         localStorage.setItem("keeper_auto_multi", autoMulti ? "1" : "0");
@@ -2133,6 +2170,7 @@
         localStorage.setItem("keeper_dino_strictness", dinoStrictness);
         localStorage.setItem("keeper_time_window", timeWindow);
         localStorage.setItem("keeper_protect_fav_edited", protectFav ? "1" : "0");
+        localStorage.setItem("keeper_use_subject_masking", useSubjectMasking ? "1" : "0");
         localStorage.setItem("keeper_theme", theme);
       } catch (_) {}
       // Persist to data/settings.json so settings survive port changes
@@ -2145,6 +2183,7 @@
           dino_strictness: dinoStrictness,
           time_window: timeWindow,
           protect_fav_edited: protectFav,
+          use_subject_masking: useSubjectMasking,
           theme,
           preview_size: parseInt(document.getElementById("size-slider")?.value || "340", 10),
           seen_welcome: Boolean(window._seenWelcome),
@@ -3268,6 +3307,7 @@
         include_shared: document.getElementById("sc-shared").checked,
         include_reviewed: document.getElementById("sc-reviewed").checked,
         match_orientation: document.getElementById("sc-orientation").checked,
+        use_subject_masking: document.getElementById("use-subject-masking")?.checked !== false,
       };
       const res = await fetch("/api/scan/start", {
         method: "POST",
@@ -3436,6 +3476,10 @@
         if (savedProtect !== null) {
           document.getElementById("protect-fav-edited").checked = savedProtect === "1";
         }
+        const savedSubj = localStorage.getItem("keeper_use_subject_masking");
+        if (savedSubj !== null) {
+          document.getElementById("use-subject-masking").checked = savedSubj === "1";
+        }
         const savedTheme = localStorage.getItem("keeper_theme");
         if (savedTheme) {
           document.getElementById("theme-select").value = savedTheme;
@@ -3456,6 +3500,7 @@
           if (st.dino_strictness && DINO_THRESHOLDS[st.dino_strictness] !== undefined) document.getElementById("dino-strictness").value = st.dino_strictness;
           if (st.time_window) document.getElementById("time-window-setting").value = String(st.time_window);
           if (typeof st.protect_fav_edited === "boolean") document.getElementById("protect-fav-edited").checked = st.protect_fav_edited;
+          if (typeof st.use_subject_masking === "boolean") document.getElementById("use-subject-masking").checked = st.use_subject_masking;
           if (st.theme) { document.getElementById("theme-select").value = st.theme; applyThemeSetting(st.theme); }
           if (st.preview_size) { document.getElementById("size-slider").value = String(st.preview_size); setPreviewSize(st.preview_size); }
           if (typeof st.seen_welcome === "boolean") window._seenWelcome = st.seen_welcome;

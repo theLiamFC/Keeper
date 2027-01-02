@@ -1086,10 +1086,22 @@ class DeclutterStore:
             return
         now = datetime.now(timezone.utc).isoformat()
         placeholders = ",".join("?" for _ in pair_ids)
+        rows = self.conn.execute(
+            f"SELECT DISTINCT reject_uuid FROM staged_decisions WHERE id IN ({placeholders})",
+            pair_ids,
+        ).fetchall()
+        deleted_uuids = [r["reject_uuid"] for r in rows]
+
         self.conn.execute(
             f"UPDATE staged_decisions SET status = 'deleted', updated_at = ? WHERE id IN ({placeholders})",
             [now, *pair_ids],
         )
+        # Drop cached embedding vectors (global + subject) and features for deleted photos.
+        if deleted_uuids:
+            u_ph = ",".join("?" for _ in deleted_uuids)
+            self.conn.execute(f"DELETE FROM embeddings WHERE photo_uuid IN ({u_ph})", deleted_uuids)
+            self.conn.execute(f"DELETE FROM photo_features WHERE photo_uuid IN ({u_ph})", deleted_uuids)
+
         self.conn.execute(
             """
             UPDATE groups

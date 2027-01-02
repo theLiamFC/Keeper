@@ -173,9 +173,16 @@ def group_similar_photos(
     max_group_size_before_split: int = 40,
     bucket_by: str = "day",
     match_orientation: bool = True,
+    subject_embeddings: dict[str, np.ndarray] | None = None,
+    subject_blend_alpha: float = 0.50,
+    burst_bypass_seconds: float = 3.0,
+    ambiguous_band: tuple[float, float] = (0.50, 0.96),
 ) -> list[PhotoGroup]:
     """Cluster near-duplicate burst photos using capture time gating + cosine similarity.
 
+    When `subject_embeddings` are provided (foreground-masked DINOv2 vectors), pairs inside
+    `ambiguous_band` whose capture gap exceeds `burst_bypass_seconds` use a blended score:
+        subject_blend_alpha * global_sim + (1 - subject_blend_alpha) * subject_sim
     Assumes embeddings are L2-normalized float32 vectors.
     """
     candidates = [p for p in photos if p.uuid in embeddings]
@@ -204,6 +211,7 @@ def group_similar_photos(
 
             same_native_burst = bool(bi and bj and bi == bj)
 
+            gap_sec: float | None = None
             if not same_native_burst:
                 if (
                     match_orientation
@@ -217,8 +225,8 @@ def group_similar_photos(
                         break
                     continue
                 if ti is not None and tj is not None:
-                    gap = (tj - ti).total_seconds()
-                    if gap > max_time_gap_seconds:
+                    gap_sec = (tj - ti).total_seconds()
+                    if gap_sec > max_time_gap_seconds:
                         # Sorted by timestamp, so no later photo can fit in the window
                         break
                 elif ti != tj:
@@ -226,6 +234,17 @@ def group_similar_photos(
                     continue
 
             sim = float(np.dot(vi, mat[j]))
+            if (
+                not same_native_burst
+                and subject_embeddings is not None
+                and ambiguous_band[0] <= sim < ambiguous_band[1]
+                and (gap_sec is None or gap_sec > burst_bypass_seconds)
+            ):
+                si = subject_embeddings.get(candidates[i].uuid)
+                sj = subject_embeddings.get(candidates[j].uuid)
+                if si is not None and sj is not None:
+                    subj_sim = float(np.dot(si, sj))
+                    sim = subject_blend_alpha * sim + (1.0 - subject_blend_alpha) * subj_sim
             if same_native_burst or sim >= similarity_threshold:
                 uf.union(i, j)
 

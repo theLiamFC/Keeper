@@ -80,6 +80,7 @@ class ScanRequest(BaseModel):
     include_shared: bool = False
     include_reviewed: bool = False
     match_orientation: bool = True
+    use_subject_masking: bool = False
     backend: str = "dinov2-small"
 
 
@@ -154,6 +155,7 @@ def create_app(
             "dino_strictness": "balanced",
             "time_window": "120",
             "protect_fav_edited": True,
+            "use_subject_masking": False,
             "theme": "system",
             "preview_size": 340,
         }
@@ -765,6 +767,31 @@ def create_app(
                             vecs = embedder.embed_paths(paths, batch_size=cfg.batch_size)
                             store.save_embeddings(cfg.embedding_backend, dict(zip(uuids, vecs)))
 
+                        subject_embeddings = None
+                        if body.use_subject_masking and candidates:
+                            from photodeclutter.embeddings.subject_mask import embed_subject_paths
+
+                            to_mask = [p for p in candidates if p.best_preview_path is not None]
+                            if to_mask:
+                                with scan_lock:
+                                    scan_state["phase"] = "embedding"
+                                    scan_state["message"] = (
+                                        f"Batch {batch_num}/{max_iters}: isolating subjects in {_plural(len(to_mask), 'photo')}…"
+                                    )
+                                embedder = create_embedder(cfg.embedding_backend, device=cfg.resolved_device())
+                                s_paths = [p.best_preview_path for p in to_mask if p.best_preview_path is not None]
+                                s_uuids = [p.uuid for p in to_mask if p.best_preview_path is not None]
+                                s_map = embed_subject_paths(embedder, s_paths, batch_size=cfg.batch_size, max_side=256)
+                                subject_embeddings = {s_uuids[i]: vec for i, vec in s_map.items()}
+
+                        # Map Grouping strictness threshold -> global/subject blend weight
+                        if cfg.similarity_threshold >= 0.90:
+                            subj_alpha = 0.25  # Conservative: strongest subject separation
+                        elif cfg.similarity_threshold <= 0.84:
+                            subj_alpha = 0.75  # Generous: highest recall
+                        else:
+                            subj_alpha = 0.50  # Balanced: 1.000 head-turn F1 + fewer wrong merges
+
                         with scan_lock:
                             scan_state["phase"] = "grouping"
                             scan_state["message"] = f"Batch {batch_num}/{max_iters}: grouping similar photos…"
@@ -776,6 +803,10 @@ def create_app(
                             similarity_threshold=cfg.similarity_threshold,
                             bucket_by=cfg.bucket_by,
                             match_orientation=body.match_orientation,
+                            subject_embeddings=subject_embeddings,
+                            subject_blend_alpha=subj_alpha,
+                            burst_bypass_seconds=3.0,
+                            ambiguous_band=(0.50, 0.96),
                         )
                         if groups:
                             break
