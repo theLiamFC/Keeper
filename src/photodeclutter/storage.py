@@ -963,9 +963,17 @@ class DeclutterStore:
         return cur.rowcount > 0
 
     def reopen_group_for_review(self, group_id: str) -> bool:
-        """Move a staged group back to 'pending' inside Review Groups."""
+        """Move a staged, reviewed, or skipped group back to 'pending' inside Review Groups."""
         self.conn.execute(
             "DELETE FROM staged_decisions WHERE group_id = ? AND status = 'staged'",
+            (group_id,),
+        )
+        self.conn.execute(
+            """
+            DELETE FROM reviewed_photos
+            WHERE outcome IN ('kept', 'skipped')
+              AND photo_uuid IN (SELECT photo_uuid FROM group_members WHERE group_id = ?)
+            """,
             (group_id,),
         )
         cur = self.conn.execute(
